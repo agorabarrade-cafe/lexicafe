@@ -13,8 +13,8 @@ button,input{font:inherit}button{touch-action:manipulation;cursor:pointer}button
 a{color:inherit;text-decoration:none}a:hover{text-decoration:underline}
 .page{max-width:710px;min-height:100vh;margin:0 auto;padding:24px 15px 52px}
 h1,h2,p{margin-top:0}.footnote{font-size:10px;color:#a98f77;text-align:center;line-height:1.8;margin:24px auto 0;max-width:500px}
-.pixel-kicker,.game-kicker,.panel-caption,.game-heading h1,.brand-small,.rack-heading,.score-caption,.player-label{letter-spacing:.12em}
-.pixel-kicker,.game-kicker{color:var(--turquoise);font-weight:800;font-size:11px}
+.game-kicker,.panel-caption,.game-heading h1,.brand-small,.rack-heading,.score-caption,.player-label{letter-spacing:.12em}
+.game-kicker{color:var(--turquoise);font-weight:800;font-size:11px}
 .lobby{text-align:center;display:flex;align-items:center;flex-direction:column;justify-content:flex-start;padding-top:clamp(40px,8vh,85px)}
 .lobby-art{position:relative;width:166px;height:126px;margin:12px 0 0;background:#563728;border:5px solid #9e7046;box-shadow:0 7px #120f0c,inset 0 0 0 5px #281b15;image-rendering:pixelated;display:grid;place-items:center;transform:rotate(-2deg)}
 .lobby-art span:nth-child(1){font-size:65px;filter:drop-shadow(5px 5px 0 #160e0a)}

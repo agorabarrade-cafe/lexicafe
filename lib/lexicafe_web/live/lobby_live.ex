@@ -11,7 +11,6 @@ defmodule LexicafeWeb.LobbyLive do
   def render(assigns) do
     ~H"""
     <main class="lobby page">
-      <div class="pixel-kicker">◆ HECHO CON ELIXIR + LIVEVIEW ◆</div>
       <div class="lobby-art" aria-hidden="true"><span>☕</span><span>✦</span><span>ABC</span></div>
       <h1>LEXI<span>CAFÉ</span></h1>
       <p class="lobby-tagline">Un duelo de palabras que se sirve por turnos.</p>

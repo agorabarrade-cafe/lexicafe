@@ -1,7 +1,6 @@
-// El estado y las reglas están en Elixir. Este archivo solo conecta LiveView.
 (() => {
   if (!window.Phoenix || !window.LiveView) {
-    console.error("Faltan Phoenix y LiveView JS. Ejecuta mix assets.vendor.");
+    console.error("No se pudieron cargar los recursos necesarios para conectar la partida.");
     return;
   }
   const token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');

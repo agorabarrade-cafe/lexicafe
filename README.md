@@ -1,6 +1,6 @@
-# LEXICAFÉ — MVP Phoenix LiveView v1.2
+# LEXICAFÉ — Duelo de palabras
 
-Juego original de palabras en español, estética 8 bits, tablero de **11 × 11**, modalidad individual y **dos personas en dos teléfonos diferentes**. El estado se resuelve en un `GenServer` y se difunde mediante **Phoenix.LiveView + PubSub**; no se programaron Phoenix Channels personalizados ni se usa Python en ejecución.
+Juego original de palabras en español, estética 8 bits, tablero de **11 × 11**, modalidad individual y **dos personas en dos teléfonos diferentes**.
 
 ## Comenzar con Docker (recomendado)
 
@@ -99,7 +99,7 @@ Con Compose ejecutándose:
 docker compose exec -e MIX_ENV=test -e DATABASE_URL=ecto://lexicafe:lexicafe@db/lexicafe_test app sh -lc 'mix ecto.create && mix ecto.migrate && mix test' 
 ```
 
-Se incluyen pruebas para reglas, cruces, puntuación, turno, bolsa, privacidad del atril, renderizado LiveView y cambios múltiples de letras.
+Se incluyen pruebas para reglas, cruces, puntuación, turno, bolsa, privacidad del atril, interacciones en el navegador y cambios múltiples de letras.
 
 ## Estructura
 
@@ -124,7 +124,7 @@ priv/repo/migrations/
 
 ### Arquitectura
 
-Cada partida en curso tiene un `Lexicafe.Game.Server` supervisado dinámicamente; `Registry` localiza el proceso por código. El `GenServer` guarda el estado autoritativo y los cambios se persisten en PostgreSQL mediante Ecto. Phoenix PubSub anuncia que el estado cambió; cada LiveView vuelve a solicitar un **snapshot que sólo incluye su propio atril**. `Phoenix.Presence` permite mostrar quién está conectado. La sesión del jugador vive en una cookie firmada del navegador.
+Cada partida en curso tiene un `Lexicafe.Game.Server` supervisado dinámicamente; `Registry` localiza el proceso por código. El `GenServer` guarda el estado autoritativo y los cambios se persisten en PostgreSQL mediante Ecto. Phoenix PubSub anuncia que el estado cambió; cada vista de la partida vuelve a solicitar un **snapshot que sólo incluye su propio atril**. `Phoenix.Presence` permite mostrar quién está conectado. La sesión del jugador vive en una cookie firmada del navegador.
 
 **Escalabilidad:** la implementación es de *una sola instancia* Phoenix. Para varios nodos o partidas asíncronas de gran escala se necesita un mecanismo distribuido de coordinación y bloqueo de salas, no basta con levantar varias réplicas detrás de un balanceador.
 
