@@ -5,7 +5,7 @@ defmodule LexicafeWeb.GameLive do
   alias LexicafeWeb.Presence
 
   @activity_timeout_ms 3_000
-  @turn_notice_timeout_ms 4_000
+  @move_feedback_timeout_ms 4_000
 
   @impl true
   def mount(%{"code" => raw_code}, session, socket) do
@@ -19,7 +19,9 @@ defmodule LexicafeWeb.GameLive do
         player_presence: [],
         activity: nil,
         activity_timer: nil,
-        turn_notice_timer: nil,
+        move_feedback_timer: nil,
+        highlighted_positions: [],
+        turn_notice?: false,
         error: nil
       )
 
@@ -33,6 +35,7 @@ defmodule LexicafeWeb.GameLive do
       {:ok, game} ->
         Phoenix.PubSub.subscribe(Lexicafe.PubSub, Games.topic(code))
         Phoenix.PubSub.subscribe(Lexicafe.PubSub, Games.presence_topic(code))
+
         Presence.track(self(), Games.presence_topic(code), token, %{
           connected_at: System.system_time(:second)
         })
@@ -60,7 +63,7 @@ defmodule LexicafeWeb.GameLive do
       </header>
 
       <div id="turn-notice" role="status" aria-atomic="true">
-        <div :if={@turn_notice_timer} class="turn-notice">
+        <div :if={@turn_notice?} class="turn-notice">
           <span aria-hidden="true" class="turn-notice-icon">☕</span>
           <span>
             <strong>¡ES TU TURNO!</strong>
@@ -134,7 +137,10 @@ defmodule LexicafeWeb.GameLive do
                 aria-label={cell_label(letter, index, provisional)}
               >
                 <%= if letter do %>
-                  <span class="letter-tile">
+                  <span class={[
+                    "letter-tile",
+                    not provisional and index in @highlighted_positions && "highlighted"
+                  ]}>
                     <b>{letter}</b><small>{TileBag.points(letter)}</small>
                   </span>
                 <% else %>
@@ -234,7 +240,8 @@ defmodule LexicafeWeb.GameLive do
           socket.assigns.selected ++ [index]
         end
 
-      {:noreply, socket |> assign(selected: next) |> show_activity(:choosing) |> clear_flash(:error)}
+      {:noreply,
+       socket |> assign(selected: next) |> show_activity(:choosing) |> clear_flash(:error)}
     else
       _ -> {:noreply, socket}
     end
@@ -245,21 +252,34 @@ defmodule LexicafeWeb.GameLive do
          true <- pos in 0..120,
          true <- socket.assigns.game.my_turn do
       draft = socket.assigns.draft
+
       cond do
         Map.has_key?(draft, pos) ->
-          {:noreply, socket |> assign(draft: Map.delete(draft, pos)) |> show_activity(:moving) |> clear_flash(:error)}
-        Enum.at(socket.assigns.game.board, pos) != nil -> {:noreply, socket}
+          {:noreply,
+           socket
+           |> assign(draft: Map.delete(draft, pos))
+           |> show_activity(:moving)
+           |> clear_flash(:error)}
+
+        Enum.at(socket.assigns.game.board, pos) != nil ->
+          {:noreply, socket}
+
         socket.assigns.selected == [] ->
           # La última letra seleccionada se consume al colocarla. No lanzar un error
           # obsoleto al tocar otra casilla sin letras pendientes.
           {:noreply, socket}
+
         true ->
           index = List.last(socket.assigns.selected)
-          {:noreply, socket
-            |> assign(draft: Map.put(draft, pos, index),
-              selected: List.delete(socket.assigns.selected, index))
-            |> show_activity(:moving)
-            |> clear_flash(:error)}
+
+          {:noreply,
+           socket
+           |> assign(
+             draft: Map.put(draft, pos, index),
+             selected: List.delete(socket.assigns.selected, index)
+           )
+           |> show_activity(:moving)
+           |> clear_flash(:error)}
       end
     else
       _ -> {:noreply, socket}
@@ -267,11 +287,14 @@ defmodule LexicafeWeb.GameLive do
   end
 
   def handle_event("clear", _params, socket) do
-    {:noreply, socket |> assign(draft: %{}, selected: []) |> clear_activity() |> clear_flash(:error)}
+    {:noreply,
+     socket |> assign(draft: %{}, selected: []) |> clear_activity() |> clear_flash(:error)}
   end
 
   def handle_event("commit", _params, socket) do
-    placements = Enum.map(socket.assigns.draft, fn {pos, index} -> %{"pos" => pos, "rack_index" => index} end)
+    placements =
+      Enum.map(socket.assigns.draft, fn {pos, index} -> %{"pos" => pos, "rack_index" => index} end)
+
     apply_move(socket, Games.place(socket.assigns.code, socket.assigns.token, placements))
   end
 
@@ -281,8 +304,10 @@ defmodule LexicafeWeb.GameLive do
 
   def handle_event("exchange", _params, socket) do
     indices = socket.assigns.selected
+
     if indices == [] or map_size(socket.assigns.draft) > 0 do
-      {:noreply, put_flash(socket, :error, "Selecciona las letras que quieras cambiar, sin colocarlas." )}
+      {:noreply,
+       put_flash(socket, :error, "Selecciona las letras que quieras cambiar, sin colocarlas.")}
     else
       apply_move(socket, Games.exchange(socket.assigns.code, socket.assigns.token, indices))
     end
@@ -292,20 +317,14 @@ defmodule LexicafeWeb.GameLive do
   def handle_info(:game_updated, socket) do
     case Games.snapshot(socket.assigns.code, socket.assigns.token) do
       {:ok, game} ->
-        reset_draft? = game.version != socket.assigns.game.version
-        socket =
-          if reset_draft? do
-            socket |> assign(draft: %{}, selected: []) |> clear_activity()
-          else
-            socket
-          end
-
         {:noreply,
          socket
-         |> update_turn_notice(game)
-         |> assign(game: game, player_presence: Games.player_presence(socket.assigns.code))
+         |> apply_snapshot(game)
+         |> assign(player_presence: Games.player_presence(socket.assigns.code))
          |> clear_flash(:error)}
-      _ -> {:noreply, socket}
+
+      _ ->
+        {:noreply, socket}
     end
   end
 
@@ -320,10 +339,10 @@ defmodule LexicafeWeb.GameLive do
     {:noreply, socket}
   end
 
-  def handle_info({:timeout, timer, :hide_turn_notice}, socket) do
+  def handle_info({:timeout, timer, :clear_move_feedback}, socket) do
     socket =
-      if socket.assigns.turn_notice_timer == timer do
-        assign(socket, turn_notice_timer: nil)
+      if socket.assigns.move_feedback_timer == timer do
+        assign(socket, move_feedback_timer: nil, highlighted_positions: [], turn_notice?: false)
       else
         socket
       end
@@ -331,18 +350,34 @@ defmodule LexicafeWeb.GameLive do
     {:noreply, socket}
   end
 
-  defp update_turn_notice(socket, %{mode: "duo", my_turn: true}) do
-    case socket.assigns.game do
-      %{status: "playing", my_turn: false} ->
-        timer = :erlang.start_timer(@turn_notice_timeout_ms, self(), :hide_turn_notice)
-        assign(socket, turn_notice_timer: timer)
+  defp apply_snapshot(%{assigns: %{game: previous}} = socket, game)
+       when game.version > previous.version do
+    positions = game.last["positions"] || []
 
-      _ ->
-        socket
-    end
+    turn_notice? =
+      game.mode == "duo" and game.my_turn and previous.status == "playing" and
+        game.last["by"] != socket.assigns.token
+
+    if timer = socket.assigns.move_feedback_timer, do: Process.cancel_timer(timer)
+
+    timer =
+      if positions != [] or turn_notice? do
+        :erlang.start_timer(@move_feedback_timeout_ms, self(), :clear_move_feedback)
+      end
+
+    socket
+    |> assign(
+      game: game,
+      draft: %{},
+      selected: [],
+      move_feedback_timer: timer,
+      highlighted_positions: positions,
+      turn_notice?: turn_notice?
+    )
+    |> clear_activity()
   end
 
-  defp update_turn_notice(socket, _game), do: assign(socket, turn_notice_timer: nil)
+  defp apply_snapshot(socket, _game), do: socket
 
   defp show_activity(%{assigns: %{game: %{mode: "duo", version: version}}} = socket, kind) do
     activity = {version, kind}
@@ -380,9 +415,7 @@ defmodule LexicafeWeb.GameLive do
   defp apply_move(socket, {:ok, game}) do
     {:noreply,
      socket
-     |> update_turn_notice(game)
-     |> assign(game: game, draft: %{}, selected: [])
-     |> clear_activity()
+     |> apply_snapshot(game)
      |> clear_flash()}
   end
 
@@ -394,11 +427,14 @@ defmodule LexicafeWeb.GameLive do
       _ -> {:error, :invalid}
     end
   end
+
   defp parse_int(_), do: {:error, :invalid}
 
   defp tile_at(game, draft, index) do
     case Map.fetch(draft, index) do
-      {:ok, rack_index} -> Enum.at(game.rack, rack_index)
+      {:ok, rack_index} ->
+        Enum.at(game.rack, rack_index)
+
       :error ->
         case Enum.at(game.board, index) do
           nil -> nil
@@ -413,12 +449,15 @@ defmodule LexicafeWeb.GameLive do
   defp preview_state(nil, _draft), do: %{kind: :empty}
 
   defp preview_state(game, draft) do
-    placements = Enum.map(draft, fn {pos, i} ->
-      {pos, %{"letter" => Enum.at(game.rack, i)}}
-    end)
+    placements =
+      Enum.map(draft, fn {pos, i} ->
+        {pos, %{"letter" => Enum.at(game.rack, i)}}
+      end)
 
     case Rules.evaluate(game.board, placements) do
-      {:ok, result} -> %{kind: :valid, words: result.words, score: result.score}
+      {:ok, result} ->
+        %{kind: :valid, words: result.words, score: result.score}
+
       {:error, reason} ->
         letters =
           draft
@@ -450,10 +489,13 @@ defmodule LexicafeWeb.GameLive do
   end
 
   defp cell_label(nil, pos, _), do: "Casilla #{pos + 1}: #{bonus_label(pos)}"
-  defp cell_label(letter, pos, provisional), do: "Casilla #{pos + 1}: #{letter}#{if provisional, do: " (sin confirmar)", else: ""}"
+
+  defp cell_label(letter, pos, provisional),
+    do: "Casilla #{pos + 1}: #{letter}#{if provisional, do: " (sin confirmar)", else: ""}"
 
   defp winner_label(game) do
     sorted = Enum.sort_by(game.players, & &1.score, :desc)
+
     case sorted do
       [first, second] when first.score == second.score -> "EMPATE"
       [first | _] -> "GANA #{String.upcase(first.name)}"
