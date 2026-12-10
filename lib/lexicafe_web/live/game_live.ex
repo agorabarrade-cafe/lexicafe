@@ -114,7 +114,12 @@ defmodule LexicafeWeb.GameLive do
         </div>
         <div class="invite-row solo-invite"><span>FICHAS EN LA BOLSA <strong>{@game.bag_count}</strong></span></div>
 
-        <section class="board-panel" aria-label="Tablero de 11 por 11">
+        <section
+          id="game-board"
+          class="board-panel"
+          data-preview={@move_preview.kind}
+          aria-label="Tablero de 11 por 11"
+        >
           <div class="board-grid">
             <%= for {_value, index} <- Enum.with_index(@game.board) do %>
               <% letter = tile_at(@game, @draft, index) %>
