@@ -1,18 +1,87 @@
 defmodule Lexicafe.Game.EngineTest do
   use ExUnit.Case, async: true
-  alias Lexicafe.Game.Engine
+  alias Lexicafe.Game.{Engine, TileBag}
 
   @bag ["C", "A", "F", "E", "S", "O", "L", "C", "A", "S", "A", "M", "I", "N", "P", "A", "N"]
 
   defp first_move do
-    [%{"pos" => 58, "rack_index" => 0}, %{"pos" => 59, "rack_index" => 1},
-     %{"pos" => 60, "rack_index" => 2}, %{"pos" => 61, "rack_index" => 3}]
+    [
+      %{"pos" => 58, "rack_index" => 0},
+      %{"pos" => 59, "rack_index" => 1},
+      %{"pos" => 60, "rack_index" => 2},
+      %{"pos" => 61, "rack_index" => 3}
+    ]
+  end
+
+  test "la bolsa nueva conserva las cantidades por letra y reparte siete por atril" do
+    expected =
+      for {count, letters} <- [
+            {9, ~w(A E)},
+            {7, ~w(O)},
+            {4, ~w(I U N R S)},
+            {3, ~w(L T D C)},
+            {2, ~w(M P)},
+            {1, ~w(B G V H F J Ñ Q X Z Y)}
+          ],
+          letter <- letters,
+          into: %{},
+          do: {letter, count}
+
+    assert Enum.frequencies(TileBag.new()) == expected
+
+    for mode <- ["solo", "duo"] do
+      state = Engine.new("NEW", mode, "owner")
+      assert length(state["bag"]) == 65
+      assert Enum.map(state["players"], &length(&1["rack"])) == [7]
+      assert inventory(state) == expected
+    end
+
+    # Fix the shuffle order to make the opening word predictable.
+    rest = Enum.reduce(~w(C A F E S O L), TileBag.new(), &List.delete(&2, &1))
+    state = Engine.new("NEWDUO", "duo", "owner", bag: ~w(C A F E S O L) ++ rest)
+
+    assert {:ok, joined, true} = Engine.join(state, "guest")
+    assert length(joined["bag"]) == 58
+    assert Enum.map(joined["players"], &length(&1["rack"])) == [7, 7]
+    assert inventory(joined) == expected
+
+    assert {:ok, played} = Engine.place(joined, "owner", first_move())
+    assert length(played["bag"]) == 54
+    assert inventory(played) == expected
+
+    assert {:ok, exchanged} = Engine.exchange(played, "guest", [0, 1])
+    assert length(exchanged["bag"]) == 54
+    assert inventory(exchanged) == expected
+  end
+
+  test "repone las últimas fichas, y termina cuando se agotan la bolsa y el atril" do
+    state = Engine.new("END", "solo", "owner", bag: ~w(C A F E T E R A))
+    assert {:ok, played} = Engine.place(state, "owner", first_move())
+    assert played["bag"] == []
+    assert hd(played["players"])["rack"] == ~w(T E R A)
+    assert played["status"] == "playing"
+
+    placements =
+      for {position, index} <- Enum.with_index(62..65),
+          do: %{"pos" => position, "rack_index" => index}
+
+    assert {:ok, finished} = Engine.place(played, "owner", placements)
+    assert finished["last"]["words"] == ["CAFETERA"]
+    assert finished["status"] == "finished"
+    assert hd(finished["players"])["rack"] == []
+    assert inventory(finished) == inventory(state)
+  end
+
+  defp inventory(state) do
+    rack_tiles = Enum.flat_map(state["players"], & &1["rack"])
+    board_tiles = for %{"letter" => letter} <- state["board"], do: letter
+    Enum.frequencies(state["bag"] ++ rack_tiles ++ board_tiles)
   end
 
   test "solo: suma puntos, repone fichas y termina después de pases" do
     state = Engine.new("TEST01", "solo", "owner", bag: @bag)
     assert {:ok, played} = Engine.place(state, "owner", first_move())
-    assert (played["players"] |> hd() |> Map.fetch!("score")) == 24
+    assert played["players"] |> hd() |> Map.fetch!("score") == 24
     assert length(hd(played["players"])["rack"]) == 7
     assert Enum.at(played["board"], 60)["letter"] == "F"
     assert {:ok, once} = Engine.pass(played, "owner")
@@ -30,12 +99,16 @@ defmodule Lexicafe.Game.EngineTest do
     view = Engine.public_view(played, "owner")
     assert view.my_turn == false
     refute Map.has_key?(hd(view.players), "rack")
-    assert length(view.rack) == 7
-    assert {:ok, crossed} = Engine.place(played, "guest", [
-      %{"pos" => 48, "rack_index" => 0},
-      %{"pos" => 70, "rack_index" => 2},
-      %{"pos" => 81, "rack_index" => 3}
-    ])
+    assert length(view.rack) == 6
+    assert view.bag_count == 0
+
+    assert {:ok, crossed} =
+             Engine.place(played, "guest", [
+               %{"pos" => 48, "rack_index" => 0},
+               %{"pos" => 70, "rack_index" => 2},
+               %{"pos" => 81, "rack_index" => 3}
+             ])
+
     assert crossed["turn"] == 0
     assert crossed["last"]["words"] == ["CASA"]
   end

@@ -3,7 +3,7 @@ defmodule LexicafeWeb.GameLiveFeedbackTest do
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Lexicafe.Repo
-  alias Lexicafe.Game.{Engine, Match, Server}
+  alias Lexicafe.Game.{Engine, Match, Rules, Server, TileBag}
   alias LexicafeWeb.GameLive
   alias Phoenix.LiveView.Socket
 
@@ -93,6 +93,103 @@ defmodule LexicafeWeb.GameLiveFeedbackTest do
     assert_feedback(rival, @cross, false)
   end
 
+  test "reabrir una partida guardada conserva su inventario anterior de 97 fichas" do
+    old_extras = ~w(A A A E E E O O I I U N R S S L T D C M P B G V H)
+    code = "T#{System.unique_integer([:positive])}"
+    state = Engine.new(code, "solo", "owner", bag: TileBag.new() ++ old_extras)
+    Repo.insert!(%Match{code: code, mode: "solo", state: state})
+    start_supervised!({Server, code})
+
+    owner = join(code, "owner")
+    assert owner.assigns.game.bag_count == 90
+    assert owner.assigns.game.rack == hd(state["players"])["rack"]
+    assert Repo.get_by!(Match, code: code).state == state
+  end
+
+  test "el duelo denso termina por cuatro pases y sincroniza el resultado" do
+    code = "T#{System.unique_integer([:positive])}"
+    state = Engine.new(code, "duo", "owner", bag: ~w(A Q))
+    {:ok, state, true} = Engine.join(state, "rival")
+
+    # Compact synthetic board with a legal PAN crossing left at the center.
+    board =
+      Enum.map(0..120, fn
+        pos when (pos in 0..43 and pos != 38) or pos in 101..116 -> %{"letter" => "Z"}
+        pos when pos in [49, 59] -> %{"letter" => "P"}
+        pos when pos in [61, 71] -> %{"letter" => "N"}
+        _ -> nil
+      end)
+
+    [owner, rival] = state["players"]
+
+    state = %{
+      state
+      | "board" => board,
+        "bag" => ["Z"],
+        "passes" => 2,
+        "players" => [owner, %{rival | "rack" => ["X"]}]
+    }
+
+    Repo.insert!(%Match{code: code, mode: "duo", state: state})
+    start_supervised!({Server, code})
+    owner = join(code, "owner")
+    rival = join(code, "rival")
+
+    selected = event(owner, "select", %{"index" => "0"})
+    assert Floki.find(rendered(selected), "button.exchange-action:not([disabled])") != []
+
+    selected = event(selected, "select", %{"index" => "1"})
+    assert Floki.find(rendered(selected), "button.exchange-action[disabled]") != []
+
+    owner = play_center(owner)
+    assert_receive :game_updated
+    rival = updated(rival)
+    assert owner.assigns.game.bag_count == 0
+
+    played = Repo.get_by!(Match, code: code).state
+    assert played["passes"] == 0
+    assert Enum.count(played["board"], &is_nil/1) == 57
+    assert_no_legal_placement(played["board"], ["X"])
+    assert_no_legal_placement(played["board"], ~w(Q Z))
+
+    {rival, owner} = pass_and_sync(rival, owner)
+    {owner, rival} = pass_and_sync(owner, rival)
+    {rival, owner} = pass_and_sync(rival, owner)
+    assert owner.assigns.game.status == "playing"
+    {owner, rival} = pass_and_sync(owner, rival)
+
+    assert owner.assigns.game.status == "finished"
+    assert rival.assigns.game.status == "finished"
+    assert owner.assigns.game.version == rival.assigns.game.version
+
+    result = fn socket -> Floki.find(rendered(socket), "#game-result") end
+    assert Floki.text(result.(owner)) =~ "GANA JUGADOR 1"
+    assert result.(owner) == result.(rival)
+  end
+
+  defp pass_and_sync(active, other) do
+    active = event(active, "pass", %{})
+    assert_receive :game_updated
+    {active, updated(other)}
+  end
+
+  defp assert_no_legal_placement(board, rack) do
+    free = for {nil, position} <- Enum.with_index(board), do: position
+    singles = for letter <- rack, position <- free, do: [{position, %{"letter" => letter}}]
+
+    pairs =
+      for [first, second] <- [rack, Enum.reverse(rack)] |> Enum.uniq(),
+          low <- free,
+          high <- free,
+          high > low,
+          div(low, 11) == div(high, 11) or rem(low, 11) == rem(high, 11),
+          do: [{low, %{"letter" => first}}, {high, %{"letter" => second}}]
+
+    for placement <- singles ++ pairs do
+      assert {:error, _} = Rules.evaluate(board, placement)
+    end
+  end
+
   defp room(mode, rack, last \\ nil) do
     code = "T#{System.unique_integer([:positive])}"
     state = Engine.new(code, mode, "owner", bag: rack)
@@ -140,12 +237,7 @@ defmodule LexicafeWeb.GameLiveFeedbackTest do
   end
 
   defp assert_feedback(socket, positions, notice?) do
-    html =
-      socket.assigns
-      |> GameLive.render()
-      |> Phoenix.HTML.Safe.to_iodata()
-      |> IO.iodata_to_binary()
-      |> Floki.parse_fragment!()
+    html = rendered(socket)
 
     ids =
       html
@@ -154,5 +246,13 @@ defmodule LexicafeWeb.GameLiveFeedbackTest do
 
     assert ids == Enum.map(positions, &"cell-#{&1}")
     assert Floki.find(html, "#turn-notice .turn-notice") != [] == notice?
+  end
+
+  defp rendered(socket) do
+    socket.assigns
+    |> GameLive.render()
+    |> Phoenix.HTML.Safe.to_iodata()
+    |> IO.iodata_to_binary()
+    |> Floki.parse_fragment!()
   end
 end
