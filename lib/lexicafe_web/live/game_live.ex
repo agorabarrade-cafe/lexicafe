@@ -112,7 +112,7 @@ defmodule LexicafeWeb.GameLive do
         <div :if={@game.status == "waiting"} class="banner waiting" role="status">
           Esperando al segundo jugador. Comparte el código <strong>{@code}</strong>.
         </div>
-        <div :if={@game.status == "finished"} class="banner finished" role="status">
+        <div :if={@game.status == "finished"} id="game-result" class="banner finished" role="status">
           PARTIDA TERMINADA · {winner_label(@game)}
         </div>
         <div class="invite-row solo-invite"><span>FICHAS EN LA BOLSA <strong>{@game.bag_count}</strong></span></div>
@@ -201,8 +201,9 @@ defmodule LexicafeWeb.GameLive do
             </button>
           </div>
           <details class="help-details">
-            <summary>¿CÓMO COLOCAR LAS LETRAS?</summary>
+            <summary>¿CÓMO JUGAR Y CUÁNDO TERMINA LA PARTIDA?</summary>
             <p>Selecciona una o varias letras en tu atril y luego toca una casilla libre del tablero. Se coloca la última letra seleccionada. Toca una casilla provisional para devolver esa letra al atril. Las letras ya confirmadas no se pueden retirar.</p>
+            <p>Si no puedes formar una palabra válida, usa Pasar turno aunque queden casillas libres. La partida termina tras 2 turnos seguidos sin colocar fichas en modo solo o 4 en duelo. Cambiar letras también cuenta como un turno sin colocar. Una jugada válida reinicia el conteo.</p>
           </details>
         </section>
 

@@ -51,7 +51,7 @@ Si tu máquina no tiene acceso a Internet, puedes usar `--source-file` con una c
 
 ## Reglas del MVP
 
-- Cada jugador tiene **7 letras**. La bolsa repone letras tras una jugada válida.
+- Cada partida nueva comienza con **72 fichas**. Tras repartir 7 por atril, quedan **65 en la bolsa** en modo solo o mientras se espera al rival, y **58** cuando el rival se une. La bolsa repone letras tras una jugada válida.
 - Selecciona una letra y toca una casilla. Repite hasta formar la palabra. Puedes deshacer tocando una casilla provisional o usando **BORRAR** para limpiar la jugada y la selección.
 - La primera jugada debe **cubrir la casilla central** y crear una palabra de al menos 2 letras.
 - Todas las letras nuevas de una jugada deben estar **alineadas** horizontal o verticalmente, sin espacios vacíos entre ellas.
@@ -63,6 +63,19 @@ Si tu máquina no tiene acceso a Internet, puedes usar `--source-file` con una c
 - La bolsa y los valores de letras son una adaptación original; no replican exactamente las frecuencias de Scrabble ni Apalabrados.
 - **Diccionario ampliado al construir con Docker:** se genera una lista local basada en 50,000 entradas de frecuencia; omite tildes y distingue `Ñ` de `N`. No garantiza que todas sus entradas estén aceptadas en torneos.
 - No hay comodines, reloj competitivo, bots ni ranking global en este primer MVP.
+
+### Distribución de fichas
+
+| Fichas por letra | Letras |
+| --- | --- |
+| 9 | A, E |
+| 7 | O |
+| 4 | I, U, N, R, S |
+| 3 | L, T, D, C |
+| 2 | M, P |
+| 1 | B, G, V, H, F, J, Ñ, Q, X, Z, Y |
+
+Las partidas guardadas conservan el inventario con el que se crearon.
 
 ## Ejecutar con Elixir local
 
