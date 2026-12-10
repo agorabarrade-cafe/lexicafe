@@ -6,8 +6,11 @@ defmodule Lexicafe.Game.RulesTest do
   defp empty, do: List.duplicate(nil, 121)
 
   test "primera palabra cruza el centro y usa bonos" do
-    assert {:ok, result} = Rules.evaluate(empty(), tiles([{58, "C"}, {59, "A"}, {60, "F"}, {61, "E"}]))
+    assert {:ok, result} =
+             Rules.evaluate(empty(), tiles([{58, "C"}, {59, "A"}, {60, "F"}, {61, "E"}]))
+
     assert result.words == ["CAFE"]
+    assert result.positions == [58, 59, 60, 61]
     assert result.score == 24
     assert Enum.at(result.board, 60)["letter"] == "F"
   end
@@ -21,6 +24,7 @@ defmodule Lexicafe.Game.RulesTest do
     {:ok, first} = Rules.evaluate(empty(), tiles([{58, "C"}, {59, "A"}, {60, "F"}, {61, "E"}]))
     assert {:ok, next} = Rules.evaluate(first.board, tiles([{48, "C"}, {70, "S"}, {81, "A"}]))
     assert next.words == ["CASA"]
+    assert next.positions == [48, 59, 70, 81]
     assert next.score > 0
   end
 

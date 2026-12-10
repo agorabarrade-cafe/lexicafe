@@ -8,6 +8,7 @@ defmodule Lexicafe.Game.Engine do
   def new(code, mode, owner, opts \\ []) when mode in ["solo", "duo"] do
     bag = Keyword.get(opts, :bag, TileBag.new())
     {rack, remaining} = TileBag.draw(bag, 7)
+
     %{
       "code" => code,
       "mode" => mode,
@@ -25,19 +26,31 @@ defmodule Lexicafe.Game.Engine do
 
   def join(state, player_id) do
     players = state["players"]
+
     cond do
-      Enum.any?(players, &(&1["id"] == player_id)) -> {:ok, state, false}
-      state["mode"] == "solo" -> {:error, "Esta es una partida individual."}
-      length(players) >= 2 -> {:error, "La sala está completa."}
-      state["status"] == "finished" -> {:error, "La partida ya terminó."}
+      Enum.any?(players, &(&1["id"] == player_id)) ->
+        {:ok, state, false}
+
+      state["mode"] == "solo" ->
+        {:error, "Esta es una partida individual."}
+
+      length(players) >= 2 ->
+        {:error, "La sala está completa."}
+
+      state["status"] == "finished" ->
+        {:error, "La partida ya terminó."}
+
       true ->
         {rack, bag} = TileBag.draw(state["bag"], 7)
         new_player = %{"id" => player_id, "name" => "Jugador 2", "rack" => rack, "score" => 0}
-        updated = state
+
+        updated =
+          state
           |> Map.put("players", players ++ [new_player])
           |> Map.put("bag", bag)
           |> Map.put("status", "playing")
           |> bump_version()
+
         {:ok, updated, true}
     end
   end
@@ -47,15 +60,33 @@ defmodule Lexicafe.Game.Engine do
          {:ok, letters} <- resolve_rack(placements, player["rack"], state["board"]),
          {:ok, result} <- Rules.evaluate(state["board"], letters) do
       selected = placements |> Enum.map(& &1["rack_index"]) |> MapSet.new()
-      keep = player["rack"] |> Enum.with_index() |> Enum.reject(fn {_letter, i} -> MapSet.member?(selected, i) end) |> Enum.map(&elem(&1, 0))
+
+      keep =
+        player["rack"]
+        |> Enum.with_index()
+        |> Enum.reject(fn {_letter, i} -> MapSet.member?(selected, i) end)
+        |> Enum.map(&elem(&1, 0))
+
       {drawn, bag} = TileBag.draw(state["bag"], 7 - length(keep))
-      updated_player = player
+
+      updated_player =
+        player
         |> Map.put("rack", keep ++ drawn)
         |> Map.update!("score", &(&1 + result.score))
+
       players = List.replace_at(state["players"], index, updated_player)
-      last = %{"by" => player_id, "words" => result.words, "points" => result.score}
+
+      last = %{
+        "by" => player_id,
+        "words" => result.words,
+        "points" => result.score,
+        "positions" => result.positions
+      }
+
       finished = bag == [] and updated_player["rack"] == []
-      updated = state
+
+      updated =
+        state
         |> Map.put("board", result.board)
         |> Map.put("bag", bag)
         |> Map.put("players", players)
@@ -65,21 +96,26 @@ defmodule Lexicafe.Game.Engine do
         |> Map.put("status", if(finished, do: "finished", else: "playing"))
         |> Map.update!("history", fn history -> [last | history] |> Enum.take(15) end)
         |> bump_version()
+
       {:ok, updated}
     end
   end
+
   def place(_state, _player_id, _placements), do: {:error, "La jugada es inválida."}
 
   def pass(state, player_id) do
     with {:ok, _idx, _player} <- active_player(state, player_id) do
       count = state["passes"] + 1
       limit = if state["mode"] == "solo", do: 2, else: 4
-      updated = state
+
+      updated =
+        state
         |> Map.put("passes", count)
         |> Map.put("turn", next_turn(state))
         |> Map.put("status", if(count >= limit, do: "finished", else: "playing"))
         |> Map.put("last", %{"by" => player_id, "words" => ["PASÓ"], "points" => 0})
         |> bump_version()
+
       {:ok, updated}
     end
   end
@@ -95,50 +131,72 @@ defmodule Lexicafe.Game.Engine do
       replacements = Enum.zip(rack_indices, new_letters) |> Map.new()
 
       old_letters = Enum.map(rack_indices, &Enum.at(player["rack"], &1))
-      rack = player["rack"]
+
+      rack =
+        player["rack"]
         |> Enum.with_index()
         |> Enum.map(fn {letter, i} -> Map.get(replacements, i, letter) end)
+
       updated_player = Map.put(player, "rack", rack)
       count = length(rack_indices)
       limit = if state["mode"] == "solo", do: 2, else: 4
-      updated = state
+
+      updated =
+        state
         |> Map.put("players", List.replace_at(state["players"], index, updated_player))
         |> Map.put("bag", Enum.shuffle(old_letters ++ remaining_bag))
         |> Map.put("passes", state["passes"] + 1)
         |> Map.put("status", if(state["passes"] + 1 >= limit, do: "finished", else: "playing"))
         |> Map.put("turn", next_turn(state))
-        |> Map.put("last", %{"by" => player_id, "words" => ["CAMBIÓ #{count} #{if count == 1, do: "FICHA", else: "FICHAS"}"], "points" => 0})
+        |> Map.put("last", %{
+          "by" => player_id,
+          "words" => ["CAMBIÓ #{count} #{if count == 1, do: "FICHA", else: "FICHAS"}"],
+          "points" => 0
+        })
         |> bump_version()
+
       {:ok, updated}
     else
       {:error, _} = error -> error
     end
   end
-  def exchange(_state, _player_id, _indices), do: {:error, "Selecciona letras válidas para cambiar."}
+
+  def exchange(_state, _player_id, _indices),
+    do: {:error, "Selecciona letras válidas para cambiar."}
 
   defp validate_exchange(state, player, indices) do
     cond do
       indices == [] ->
         {:error, "Selecciona al menos una letra para cambiar."}
+
       length(Enum.uniq(indices)) != length(indices) ->
         {:error, "No puedes cambiar dos veces la misma ficha."}
+
       not Enum.all?(indices, &(is_integer(&1) and &1 >= 0 and &1 < length(player["rack"]))) ->
         {:error, "Selecciona letras válidas para cambiar."}
+
       length(state["bag"]) < length(indices) ->
         {:error, "No quedan suficientes fichas en la bolsa para realizar el cambio."}
-      true -> :ok
+
+      true ->
+        :ok
     end
   end
 
   def public_view(state, player_id) do
     player = Enum.find(state["players"], &(&1["id"] == player_id))
     current = Enum.at(state["players"], state["turn"])
+
     %{
       code: state["code"],
       mode: state["mode"],
       board: state["board"],
       rack: if(player, do: player["rack"], else: []),
-      players: Enum.with_index(state["players"]) |> Enum.map(fn {p, seat} -> %{seat: seat, name: p["name"], score: p["score"], me: p["id"] == player_id} end),
+      players:
+        Enum.with_index(state["players"])
+        |> Enum.map(fn {p, seat} ->
+          %{seat: seat, name: p["name"], score: p["score"], me: p["id"] == player_id}
+        end),
       status: state["status"],
       my_turn: state["status"] == "playing" and current != nil and current["id"] == player_id,
       active_seat: state["turn"],
@@ -151,6 +209,7 @@ defmodule Lexicafe.Game.Engine do
   defp active_player(state, player_id) do
     players = state["players"]
     index = Enum.find_index(players, &(&1["id"] == player_id))
+
     cond do
       state["status"] == "waiting" -> {:error, "Espera a que se una otra persona."}
       state["status"] == "finished" -> {:error, "La partida ya terminó."}
@@ -163,16 +222,20 @@ defmodule Lexicafe.Game.Engine do
   defp resolve_rack(placements, rack, board) do
     positions = Enum.map(placements, &Map.get(&1, "pos"))
     indexes = Enum.map(placements, &Map.get(&1, "rack_index"))
-    valid? = placements != [] and length(placements) <= 7 and
-      Enum.all?(positions, &(is_integer(&1) and &1 in 0..120)) and
-      Enum.all?(indexes, &(is_integer(&1) and &1 >= 0 and &1 < length(rack))) and
-      length(Enum.uniq(positions)) == length(positions) and
-      length(Enum.uniq(indexes)) == length(indexes) and
-      Enum.all?(positions, &(Enum.at(board, &1) == nil))
+
+    valid? =
+      placements != [] and length(placements) <= 7 and
+        Enum.all?(positions, &(is_integer(&1) and &1 in 0..120)) and
+        Enum.all?(indexes, &(is_integer(&1) and &1 >= 0 and &1 < length(rack))) and
+        length(Enum.uniq(positions)) == length(positions) and
+        length(Enum.uniq(indexes)) == length(indexes) and
+        Enum.all?(positions, &(Enum.at(board, &1) == nil))
+
     if valid? do
-      {:ok, Enum.map(placements, fn %{"pos" => pos, "rack_index" => index} ->
-        {pos, %{"letter" => Enum.at(rack, index)}}
-      end)}
+      {:ok,
+       Enum.map(placements, fn %{"pos" => pos, "rack_index" => index} ->
+         {pos, %{"letter" => Enum.at(rack, index)}}
+       end)}
     else
       {:error, "Selecciona letras distintas y casillas vacías."}
     end
