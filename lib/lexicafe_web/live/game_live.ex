@@ -4,6 +4,8 @@ defmodule LexicafeWeb.GameLive do
   alias Lexicafe.Game.{Rules, TileBag}
   alias LexicafeWeb.Presence
 
+  @activity_timeout_ms 3_000
+
   @impl true
   def mount(%{"code" => raw_code}, session, socket) do
     socket =
@@ -13,7 +15,9 @@ defmodule LexicafeWeb.GameLive do
         game: nil,
         draft: %{},
         selected: [],
-        online: [],
+        player_presence: [],
+        activity: nil,
+        activity_timer: nil,
         error: nil
       )
 
@@ -31,7 +35,7 @@ defmodule LexicafeWeb.GameLive do
           connected_at: System.system_time(:second)
         })
 
-        {:ok, assign(socket, game: game, online: Games.online(code))}
+        {:ok, assign(socket, game: game, player_presence: Games.player_presence(code))}
 
       {:error, reason} ->
         {:ok, assign(socket, error: reason)}
@@ -61,20 +65,30 @@ defmodule LexicafeWeb.GameLive do
 
         <section class="scoreboard" aria-label="Puntuación">
           <%= for player <- @game.players do %>
+            <% presence = Enum.at(@player_presence, player.seat, %{online?: false, activity: nil}) %>
             <div
               class={["player-card", if(@game.active_seat == player.seat and @game.status == "playing", do: "on-turn", else: "off-turn")]}
+              id={"player-#{player.seat}"}
               aria-label={"#{player.name}: #{player.score} puntos"}
             >
               <div class="player-label">
                 {player.name}
                 <span :if={player.me}>(TÚ)</span>
-                <small :if={@game.mode == "duo"} class={if(Enum.at(@online, player.seat, false), do: "online", else: "offline")}></small>
+                <small :if={@game.mode == "duo"} class={if(presence.online?, do: "online", else: "offline")}></small>
               </div>
               <div class="player-stat-row">
                 <strong class="player-score">{player.score}</strong>
                 <span class="score-caption">PUNTOS</span>
                 <span :if={@game.active_seat == player.seat and @game.status == "playing"} class="turn-tag">TURNO</span>
               </div>
+              <p
+                :if={@game.mode == "duo" && !player.me}
+                id={"player-activity-#{player.seat}"}
+                class="player-activity"
+                role="status"
+              >
+                {activity_message(presence.activity)}
+              </p>
             </div>
           <% end %>
           <div :if={@game.mode == "solo"} class="solo-note">OBJETIVO: crea todas las palabras que puedas.</div>
@@ -203,7 +217,7 @@ defmodule LexicafeWeb.GameLive do
           socket.assigns.selected ++ [index]
         end
 
-      {:noreply, socket |> assign(selected: next) |> clear_flash(:error)}
+      {:noreply, socket |> assign(selected: next) |> show_activity(:choosing) |> clear_flash(:error)}
     else
       _ -> {:noreply, socket}
     end
@@ -216,7 +230,7 @@ defmodule LexicafeWeb.GameLive do
       draft = socket.assigns.draft
       cond do
         Map.has_key?(draft, pos) ->
-          {:noreply, socket |> assign(draft: Map.delete(draft, pos)) |> clear_flash(:error)}
+          {:noreply, socket |> assign(draft: Map.delete(draft, pos)) |> show_activity(:moving) |> clear_flash(:error)}
         Enum.at(socket.assigns.game.board, pos) != nil -> {:noreply, socket}
         socket.assigns.selected == [] ->
           # La última letra seleccionada se consume al colocarla. No lanzar un error
@@ -227,6 +241,7 @@ defmodule LexicafeWeb.GameLive do
           {:noreply, socket
             |> assign(draft: Map.put(draft, pos, index),
               selected: List.delete(socket.assigns.selected, index))
+            |> show_activity(:moving)
             |> clear_flash(:error)}
       end
     else
@@ -235,7 +250,7 @@ defmodule LexicafeWeb.GameLive do
   end
 
   def handle_event("clear", _params, socket) do
-    {:noreply, socket |> assign(draft: %{}, selected: []) |> clear_flash(:error)}
+    {:noreply, socket |> assign(draft: %{}, selected: []) |> clear_activity() |> clear_flash(:error)}
   end
 
   def handle_event("commit", _params, socket) do
@@ -261,20 +276,67 @@ defmodule LexicafeWeb.GameLive do
     case Games.snapshot(socket.assigns.code, socket.assigns.token) do
       {:ok, game} ->
         reset_draft? = game.version != socket.assigns.game.version
-        socket = if reset_draft?, do: assign(socket, draft: %{}, selected: []), else: socket
-        {:noreply, socket |> assign(game: game, online: Games.online(socket.assigns.code)) |> clear_flash(:error)}
+        socket =
+          if reset_draft? do
+            socket |> assign(draft: %{}, selected: []) |> clear_activity()
+          else
+            socket
+          end
+
+        {:noreply, socket |> assign(game: game, player_presence: Games.player_presence(socket.assigns.code)) |> clear_flash(:error)}
       _ -> {:noreply, socket}
     end
   end
 
   def handle_info(%Phoenix.Socket.Broadcast{event: "presence_diff"}, socket) do
-    {:noreply, assign(socket, online: Games.online(socket.assigns.code))}
+    {:noreply, assign(socket, player_presence: Games.player_presence(socket.assigns.code))}
   end
+
+  def handle_info({:timeout, timer, :clear_player_activity}, socket) do
+    socket =
+      if socket.assigns.activity_timer == timer, do: clear_activity(socket), else: socket
+
+    {:noreply, socket}
+  end
+
+  defp show_activity(%{assigns: %{game: %{mode: "duo", version: version}}} = socket, kind) do
+    activity = {version, kind}
+    cancel_activity_timer(socket)
+
+    if socket.assigns.activity != activity, do: update_activity_presence(socket, activity)
+
+    timer = :erlang.start_timer(@activity_timeout_ms, self(), :clear_player_activity)
+    assign(socket, activity: activity, activity_timer: timer)
+  end
+
+  defp show_activity(socket, _kind), do: socket
+
+  defp clear_activity(%{assigns: %{activity: nil}} = socket), do: socket
+
+  defp clear_activity(socket) do
+    cancel_activity_timer(socket)
+    update_activity_presence(socket, nil)
+    assign(socket, activity: nil, activity_timer: nil)
+  end
+
+  defp cancel_activity_timer(socket) do
+    if timer = socket.assigns.activity_timer, do: Process.cancel_timer(timer)
+  end
+
+  defp update_activity_presence(socket, activity) do
+    %{code: code, token: token} = socket.assigns
+    Presence.update(self(), Games.presence_topic(code), token, &Map.put(&1, :activity, activity))
+  end
+
+  defp activity_message(:choosing), do: "Revolviendo el abecedario…"
+  defp activity_message(:moving), do: "Sirviendo una palabra…"
+  defp activity_message(_), do: nil
 
   defp apply_move(socket, {:ok, game}) do
     {:noreply,
      socket
      |> assign(game: game, draft: %{}, selected: [])
+     |> clear_activity()
      |> clear_flash()}
   end
 

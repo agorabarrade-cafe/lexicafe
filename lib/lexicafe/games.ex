@@ -20,7 +20,7 @@ defmodule Lexicafe.Games do
 
   def join(code, player_id), do: call(code, {:join, player_id})
   def snapshot(code, player_id), do: call(code, {:snapshot, player_id})
-  def online(code), do: call(code, :online)
+  def player_presence(code), do: call(code, :player_presence)
   def place(code, player_id, placements), do: call(code, {:place, player_id, placements})
   def pass(code, player_id), do: call(code, {:pass, player_id})
   def exchange(code, player_id, indices), do: call(code, {:exchange, player_id, indices})

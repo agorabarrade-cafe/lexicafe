@@ -34,10 +34,24 @@ defmodule Lexicafe.Game.Server do
     end
   end
 
-  def handle_call(:online, _from, server) do
-    ids = Presence.list(Games.presence_topic(server.code))
-    seats = Enum.map(server.game["players"], &(Map.has_key?(ids, &1["id"])))
-    {:reply, seats, server}
+  def handle_call(:player_presence, _from, server) do
+    presences = Presence.list(Games.presence_topic(server.code))
+    version = server.game["version"]
+
+    players =
+      Enum.map(server.game["players"], fn %{"id" => id} ->
+        %{metas: metas} = Map.get(presences, id, %{metas: []})
+
+        activity =
+          Enum.find_value(metas, fn
+            %{activity: {^version, activity}} -> activity
+            _ -> nil
+          end)
+
+        %{online?: metas != [], activity: activity}
+      end)
+
+    {:reply, players, server}
   end
 
   def handle_call({:place, player_id, placements}, _from, server) do
