@@ -20,12 +20,18 @@ defmodule LexicafeWeb.LobbyLive do
         <div class="panel feature-panel">
           <div class="panel-caption">ELIGE UN MODO</div>
           <button class="pixel-button full primary" phx-click="create" phx-value-mode="duo">
-            <span>⚔</span> CREAR SALA PARA 2
-            <small>Invita a alguien con un enlace</small>
+            <span class="mode-icon" aria-hidden="true">⚔︎</span>
+            <span class="mode-copy">
+              <strong>CREAR SALA PARA 2</strong>
+              <small>Invita a alguien con un enlace</small>
+            </span>
           </button>
           <button class="pixel-button full secondary" phx-click="create" phx-value-mode="solo">
-            <span>♟</span> PRÁCTICA INDIVIDUAL
-            <small>Juega a tu ritmo, sin rival</small>
+            <span class="mode-icon" aria-hidden="true">♟︎</span>
+            <span class="mode-copy">
+              <strong>PRÁCTICA INDIVIDUAL</strong>
+              <small>Juega a tu ritmo, sin rival</small>
+            </span>
           </button>
         </div>
         <div class="panel join-panel">
