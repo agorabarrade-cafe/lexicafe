@@ -2,15 +2,15 @@ defmodule Lexicafe.Game.Dictionary do
   @moduledoc """
   Diccionario local del juego (palabras normalizadas a mayúsculas).
 
-  El paquete Docker instala el léxico ampliado a partir de un listado de
-  frecuencia en español CC BY 4.0. Fuera de Docker, ejecutar primero
-  `python3 scripts/build_dictionary.py`. La lista demo es solo un respaldo.
+  El léxico ampliado usa formas del diccionario morfológico español de
+  FreeLing y un vocabulario de café de especialidad. Si no se ha generado,
+  el juego usa la lista demo junto con el vocabulario cafetero.
 
   Las vocales con tilde se igualan, pero N y Ñ son letras distintas.
-  Este léxico no constituye un diccionario normativo de Scrabble.
   """
 
   @key {__MODULE__, :words}
+  @extended "es_lexicafe_spanish.txt"
 
   def normalized(word) when is_binary(word) do
     word
@@ -27,11 +27,7 @@ defmodule Lexicafe.Game.Dictionary do
   def size, do: MapSet.size(words())
 
   def source do
-    if File.exists?(Path.join(:code.priv_dir(:lexicafe) |> to_string(), "dictionary/es_lexicafe_extended.txt")) do
-      :extended
-    else
-      :demo
-    end
+    if File.exists?(path(@extended)), do: :extended, else: :demo
   end
 
   defp words do
@@ -40,22 +36,27 @@ defmodule Lexicafe.Game.Dictionary do
         set = load_words()
         :persistent_term.put(@key, set)
         set
-      set -> set
+
+      set ->
+        set
     end
   end
 
   defp load_words do
-    priv = :code.priv_dir(:lexicafe) |> to_string()
-    extended = Path.join(priv, "dictionary/es_lexicafe_extended.txt")
-    demo = Path.join(priv, "dictionary/es_mx_demo.txt")
-    path = if File.exists?(extended), do: extended, else: demo
+    files =
+      case source() do
+        :extended -> [@extended]
+        :demo -> ["es_mx_demo.txt", "es_cafe_especialidad.txt"]
+      end
 
-    path
-    |> File.stream!([], :line)
+    files
+    |> Stream.flat_map(fn file -> File.stream!(path(file), [], :line) end)
     |> Stream.map(&String.trim/1)
-    |> Stream.reject(&(&1 == "" or String.starts_with?(&1, "#")))
+    |> Stream.reject(&String.starts_with?(&1, "#"))
     |> Stream.flat_map(&String.split/1)
     |> Stream.map(&normalized/1)
     |> MapSet.new()
   end
+
+  defp path(file), do: Path.join([to_string(:code.priv_dir(:lexicafe)), "dictionary", file])
 end

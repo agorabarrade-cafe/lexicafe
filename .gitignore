@@ -9,3 +9,4 @@
 __pycache__/
 *.pyc
 /priv/dictionary/es_lexicafe_extended.txt
+/priv/dictionary/es_lexicafe_spanish.txt

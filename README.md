@@ -37,17 +37,15 @@ Abre **http://localhost:4000**. La primera compilación instala dependencias de 
 
 ## Diccionario ampliado
 
-La versión anterior incluía aproximadamente **1,200 palabras**. En v1.2, la compilación Docker descarga la lista de **50,000 entradas de frecuencia en español** de [doozan/spanish_data](https://github.com/doozan/spanish_data), extrae las palabras, conserva `Ñ` como letra independiente, elimina tildes de vocales, filtra términos de 2 a 11 letras y une la lista con la demo. El número final de palabras válidas se muestra durante el build. No se incluye el archivo ampliado descargado en el ZIP.
+El build de Docker genera el léxico con las formas del diccionario morfológico español de FreeLing, incluidas conjugaciones y plurales. Se extraen las entradas de categorías léxicas españolas y se añaden términos de café de especialidad como **caracolillo**, **preinfusión** y **portafiltro**. Se conservan las palabras de 2 a 11 letras, se omiten las tildes de las vocales y se distingue `Ñ` de `N`. La procedencia y la licencia de los datos se documentan en [ATTRIBUTION.md](priv/dictionary/ATTRIBUTION.md).
 
-La fuente está publicada con licencia **CC BY 4.0**; su atribución y las modificaciones se documentan en [`priv/dictionary/ATTRIBUTION.md`](priv/dictionary/ATTRIBUTION.md). Es un léxico de uso general orientado a frecuencia, **no un diccionario normativo ni competitivo**, y puede contener nombres, préstamos, conjugaciones o vocablos discutibles. Para producción competitiva convendría curarlo y definir las reglas lingüísticas y regionales.
-
-Para instalar el diccionario fuera de Docker, antes de iniciar Phoenix:
+Para generar el diccionario fuera de Docker, antes de iniciar Phoenix:
 
 ```bash
 python3 scripts/build_dictionary.py
 ```
 
-Si tu máquina no tiene acceso a Internet, puedes usar `--source-file` con una copia previa de `es_merged_50k.txt`. Si no existe `priv/dictionary/es_lexicafe_extended.txt`, el juego utiliza automáticamente el diccionario demo (1,200+ términos).
+Para trabajar sin Internet, puedes guardar previamente los archivos de entradas de la revisión de FreeLing que indica la atribución y pasar un argumento `--source-file ruta` por archivo. El generador escribe `priv/dictionary/es_lexicafe_spanish.txt`. Si falta este archivo, el juego carga el léxico demo y la lista de café.
 
 ## Reglas del MVP
 
@@ -61,7 +59,6 @@ Si tu máquina no tiene acceso a Internet, puedes usar `--source-file` con una c
 - **PASAR TURNO** salta el turno. El duelo termina después de cuatro pases/cambios consecutivos; el modo solo, tras dos. También termina al vaciar la bolsa y el atril del jugador que acaba de jugar.
 - **CAMBIAR LETRAS** reemplaza todas las fichas seleccionadas (una o varias) si la bolsa tiene suficientes letras; consume un turno. En el atril puedes seleccionar varias tocándolas; para colocar se utiliza la última seleccionada.
 - La bolsa y los valores de letras son una adaptación original; no replican exactamente las frecuencias de Scrabble ni Apalabrados.
-- **Diccionario ampliado al construir con Docker:** se genera una lista local basada en 50,000 entradas de frecuencia; omite tildes y distingue `Ñ` de `N`. No garantiza que todas sus entradas estén aceptadas en torneos.
 - No hay comodines, reloj competitivo, bots ni ranking global en este primer MVP.
 
 ### Distribución de fichas
@@ -129,6 +126,7 @@ lib/lexicafe_web/live/
   lobby_live.ex      # Inicio, creación e ingreso
   game_live.ex       # Tablero, atril y jugadas en HEEx
 priv/dictionary/es_mx_demo.txt
+priv/dictionary/es_cafe_especialidad.txt
 priv/dictionary/ATTRIBUTION.md
 scripts/build_dictionary.py
 priv/static/assets/style.css

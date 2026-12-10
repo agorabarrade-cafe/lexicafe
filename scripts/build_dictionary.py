@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Build a static game wordlist from a CC BY 4.0 frequency list.
-
-Run once before compiling Phoenix, or let Dockerfile run this step.
-The resulting text contains uppercase A-Z / Ñ words that fit the 11x11 board.
-It is a permissive *game lexicon*, not an official Spanish-language authority.
-"""
+"""Genera el léxico jugable a partir del diccionario morfológico español."""
 import argparse
 import re
 import unicodedata
@@ -12,58 +7,84 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_URL = 'https://raw.githubusercontent.com/doozan/spanish_data/master/es_merged_50k.txt'
-DEFAULT_OUTPUT = ROOT / 'priv/dictionary/es_lexicafe_extended.txt'
-BASE = ROOT / 'priv/dictionary/es_mx_demo.txt'
-VALID = re.compile(r'^[A-ZÑ]{2,11}$')
+FREELING_REVISION = '0bae6b7f6d1b405e67658895de54b59bfb3b6338'
+SOURCE = (
+    'https://raw.githubusercontent.com/TALP-UPC/FreeLing/'
+    f'{FREELING_REVISION}/data/es/dictionary/entries'
+)
+SOURCE_FILES = ('MM.adj', 'MM.adv', 'MM.int', 'MM.nom', 'MM.tanc', 'MM.vaux', 'MM.verb')
+DICTIONARY_DIR = ROOT / 'priv/dictionary'
+DEFAULT_OUTPUT = DICTIONARY_DIR / 'es_lexicafe_spanish.txt'
+BASE = DICTIONARY_DIR / 'es_mx_demo.txt'
+COFFEE = DICTIONARY_DIR / 'es_cafe_especialidad.txt'
+ACCENT_FOLD = str.maketrans('ÁÉÍÓÚÜ', 'AEIOUU')
+# FreeLing also includes some unadapted English borrowings as common nouns.
+UNADAPTED_ENGLISH = {
+    'BATCH', 'CAR', 'CITY', 'HARDWARE', 'LOOK', 'MARKETING', 'MY',
+    'ONLINE', 'SOFTWARE', 'WATER',
+}
+SPANISH_FORM = re.compile(r'[a-záéíóúüñ]{2,11}')
+LEXICAL_TAG = re.compile(r'(?:NC[A-Z0-9]+|[ACDIPRSVZ][A-Z0-9]*)')
 
 
-def normalize(word):
-    # Keep Ñ independent, remove accents from vowels including Ü.
-    word = word.strip().upper().replace('Ñ', '\ue000')
-    decomposed = unicodedata.normalize('NFD', word)
-    return ''.join(ch for ch in decomposed if unicodedata.category(ch) != 'Mn').replace('\ue000', 'Ñ')
+def playable(word):
+    word = unicodedata.normalize('NFC', word)
+    if SPANISH_FORM.fullmatch(word):
+        return word.upper().translate(ACCENT_FOLD)
+    return None
 
 
-def build(content, demo_text):
-    words = set()
-    for line in content.splitlines():
-        # Original format: palabra<tab>frecuencia (one entry per row)
-        parts = line.strip().split()
-        if parts:
-            word = normalize(parts[0])
-            if VALID.fullmatch(word):
-                words.add(word)
-    for line in demo_text.splitlines():
-        if line.strip().startswith('#'):
+def spanish_words(lines):
+    for line in lines:
+        fields = line.split()
+        # FreeLing records a surface form, followed by lemma and tag pairs.
+        if len(fields) < 3 or len(fields) % 2 == 0:
             continue
-        for word in line.split():
-            word = normalize(word)
-            if VALID.fullmatch(word):
-                words.add(word)
-    return sorted(words)
+        if any(LEXICAL_TAG.fullmatch(tag) for tag in fields[2::2]):
+            word = playable(fields[0])
+            if word:
+                yield word
+
+
+def source_lines(source_files):
+    if source_files:
+        for path in source_files:
+            with path.open(encoding='utf-8-sig') as source:
+                yield from source
+    else:
+        for name in SOURCE_FILES:
+            with urllib.request.urlopen(f'{SOURCE}/{name}', timeout=60) as source:
+                for line in source:
+                    yield line.decode('utf-8')
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--source-url', default=DEFAULT_URL)
-    parser.add_argument('--source-file', type=Path, help='Use downloaded content instead of Internet')
+    parser.add_argument(
+        '--source-file', type=Path, action='append',
+        help='Archivo de entradas de FreeLing guardado localmente. Se puede repetir.',
+    )
     parser.add_argument('--output', type=Path, default=DEFAULT_OUTPUT)
     args = parser.parse_args()
-    if args.source_file:
-        raw = args.source_file.read_text(encoding='utf-8')
-    else:
-        request = urllib.request.Request(args.source_url, headers={'User-Agent': 'Lexicafe-MVP/1.2 (+open-source-game)'})
-        try:
-            with urllib.request.urlopen(request, timeout=60) as response:
-                raw = response.read().decode('utf-8-sig')
-        except Exception as exc:
-            raise SystemExit(f'Error al descargar el diccionario ({exc}). Reintenta con Internet o usa --source-file.') from exc
-    words = build(raw, BASE.read_text(encoding='utf-8'))
-    if not args.source_file and len(words) < 10000:
-        raise SystemExit(f'La descarga no contiene suficientes términos válidos: {len(words)}.')
+
+    try:
+        words = set(spanish_words(source_lines(args.source_file)))
+    except (OSError, UnicodeError) as exc:
+        raise SystemExit(f'Error al leer las entradas españolas de FreeLing: {exc}') from exc
+
+    if len(words) < 10000:
+        raise SystemExit('La fuente debe contener al menos 10,000 formas españolas jugables.')
+
+    for path in (BASE, COFFEE):
+        with path.open(encoding='utf-8') as source:
+            for line in source:
+                if not line.lstrip().startswith('#'):
+                    words.update(word for token in line.split() if (word := playable(token.lower())))
+
+    words.difference_update(UNADAPTED_ENGLISH)
+
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text('\n'.join(words) + '\n', encoding='utf-8')
+    args.output.write_text(''.join(f'{word}\n' for word in sorted(words)), encoding='utf-8')
     print(f'Lexicafé: {len(words):,} palabras incorporadas a {args.output}')
 
 
