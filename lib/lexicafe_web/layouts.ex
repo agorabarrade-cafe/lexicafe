@@ -20,7 +20,7 @@ defmodule LexicafeWeb.Layouts do
         title: title,
         description: description,
         share_url: Endpoint.url() <> assigns.conn.request_path,
-        share_image: Endpoint.static_url() <> "/assets/lexicafe-compartir.jpg"
+        share_image: Endpoint.static_url() <> "/assets/lexicafe-invitacion.jpg"
       )
 
     ~H"""
@@ -40,6 +40,11 @@ defmodule LexicafeWeb.Layouts do
         <meta property="og:description" content={@description} />
         <meta property="og:url" content={@share_url} />
         <meta property="og:image" content={@share_image} />
+        <meta
+          :if={String.starts_with?(@share_image, "https://")}
+          property="og:image:secure_url"
+          content={@share_image}
+        />
         <meta property="og:image:type" content="image/jpeg" />
         <meta property="og:image:width" content="1200" />
         <meta property="og:image:height" content="630" />
