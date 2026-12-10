@@ -59,8 +59,8 @@ h1,h2,p{margin-top:0}.footnote{font-size:10px;color:#a98f77;text-align:center;li
 .bonus-label{font-size:clamp(9px,2.6vw,18px);font-size:clamp(9px,37cqi,19px);font-weight:1000;line-height:1}
 .letter-tile{position:absolute;inset:0;background:linear-gradient(145deg,#fce9be,#e8c18b);border:1px solid #d4aa75;border-right-color:#af7b49;border-bottom:2px solid #ae7b4a;display:flex;align-items:center;justify-content:center;color:#3f281b;box-shadow:1px 1px rgba(50,26,12,.1)}
 .provisional .letter-tile{background:linear-gradient(145deg,#ffe8a4,#f5c978);box-shadow:0 0 0 1px #edd696}
-.letter-tile.highlighted{background:linear-gradient(145deg,#176b63,#0e514d);border-color:#d7a34e;color:#fff7db;box-shadow:inset 0 0 0 1px #c9913e}
-.letter-tile.highlighted b{text-shadow:1px 1px #073c39}
+.letter-tile.highlighted{background:linear-gradient(145deg,#e9f8d8,#c7edb0);border-color:#0e514d;color:#173c33;box-shadow:inset 0 0 0 1px #176b63}
+.letter-tile.highlighted b{text-shadow:1px 1px #f4ffe9}
 .letter-tile b{font-size:clamp(15px,5vw,34px);font-size:clamp(14px,62cqi,34px);font-weight:1000;text-shadow:1px 1px #ffefcc;line-height:1;transform:translate(-1px,-2px);transform:translate(-14cqi,-13cqi)}
 .letter-tile small{position:absolute;bottom:0;right:1px;font-size:clamp(7px,2.3vw,13px);font-size:clamp(7px,28cqi,14px);font-weight:900;line-height:1}
 .bonus-legend{display:flex;gap:5px;justify-content:space-between;flex-wrap:wrap;margin-top:8px;font-size:8px;color:#dcc1a5;letter-spacing:.03em}
