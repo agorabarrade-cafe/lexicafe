@@ -5,6 +5,7 @@ defmodule LexicafeWeb.GameLive do
   alias LexicafeWeb.Presence
 
   @activity_timeout_ms 3_000
+  @turn_notice_timeout_ms 4_000
 
   @impl true
   def mount(%{"code" => raw_code}, session, socket) do
@@ -18,6 +19,7 @@ defmodule LexicafeWeb.GameLive do
         player_presence: [],
         activity: nil,
         activity_timer: nil,
+        turn_notice_timer: nil,
         error: nil
       )
 
@@ -56,6 +58,16 @@ defmodule LexicafeWeb.GameLive do
         </button>
         <span :if={is_nil(@game) or @game.mode == "solo"} class="room-chip">{@code}</span>
       </header>
+
+      <div id="turn-notice" role="status" aria-atomic="true">
+        <div :if={@turn_notice_timer} class="turn-notice">
+          <span aria-hidden="true" class="turn-notice-icon">☕</span>
+          <span>
+            <strong>¡ES TU TURNO!</strong>
+            <span class="turn-notice-detail">Sirve tu próxima palabra.</span>
+          </span>
+        </div>
+      </div>
 
       <%= if @game do %>
         <section class="game-heading">
@@ -283,7 +295,11 @@ defmodule LexicafeWeb.GameLive do
             socket
           end
 
-        {:noreply, socket |> assign(game: game, player_presence: Games.player_presence(socket.assigns.code)) |> clear_flash(:error)}
+        {:noreply,
+         socket
+         |> update_turn_notice(game)
+         |> assign(game: game, player_presence: Games.player_presence(socket.assigns.code))
+         |> clear_flash(:error)}
       _ -> {:noreply, socket}
     end
   end
@@ -298,6 +314,30 @@ defmodule LexicafeWeb.GameLive do
 
     {:noreply, socket}
   end
+
+  def handle_info({:timeout, timer, :hide_turn_notice}, socket) do
+    socket =
+      if socket.assigns.turn_notice_timer == timer do
+        assign(socket, turn_notice_timer: nil)
+      else
+        socket
+      end
+
+    {:noreply, socket}
+  end
+
+  defp update_turn_notice(socket, %{mode: "duo", my_turn: true}) do
+    case socket.assigns.game do
+      %{status: "playing", my_turn: false} ->
+        timer = :erlang.start_timer(@turn_notice_timeout_ms, self(), :hide_turn_notice)
+        assign(socket, turn_notice_timer: timer)
+
+      _ ->
+        socket
+    end
+  end
+
+  defp update_turn_notice(socket, _game), do: assign(socket, turn_notice_timer: nil)
 
   defp show_activity(%{assigns: %{game: %{mode: "duo", version: version}}} = socket, kind) do
     activity = {version, kind}
@@ -335,6 +375,7 @@ defmodule LexicafeWeb.GameLive do
   defp apply_move(socket, {:ok, game}) do
     {:noreply,
      socket
+     |> update_turn_notice(game)
      |> assign(game: game, draft: %{}, selected: [])
      |> clear_activity()
      |> clear_flash()}

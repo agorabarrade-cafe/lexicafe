@@ -223,3 +223,47 @@ h1,h2,p{margin-top:0}.footnote{font-size:10px;color:#a98f77;text-align:center;li
   .brand-small{font-size:18px}
   .preview-word{font-size:18px}
 }
+
+.turn-notice {
+  position: fixed;
+  z-index: 20;
+  top: calc(env(safe-area-inset-top, 0px) + 16px);
+  left: 50%;
+  width: min(388px, calc(100% - 32px));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 13px 16px;
+  transform: translateX(-50%);
+  color: #182a20;
+  background: #efffbe;
+  border: 3px solid #285448;
+  box-shadow: 5px 5px #1a1712, 0 0 0 2px #c6f29b;
+  pointer-events: none;
+  animation: turn-notice-in .28s ease-out both;
+}
+
+.turn-notice-icon { font-size: 28px; }
+.turn-notice strong {
+  display: block;
+  font-size: clamp(19px, 6vw, 27px);
+  font-weight: 1000;
+  line-height: 1.15;
+}
+.turn-notice-detail {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+@keyframes turn-notice-in {
+  from { opacity: 0; transform: translate(-50%, -12px) scale(.96); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .turn-notice { animation: none; }
+}
