@@ -6,24 +6,35 @@ defmodule LexicafeWeb.GameLive do
 
   @impl true
   def mount(%{"code" => raw_code}, session, socket) do
-    code = String.upcase(raw_code)
-    token = session["player_token"]
+    socket =
+      assign(socket,
+        code: String.upcase(raw_code),
+        token: session["player_token"],
+        game: nil,
+        draft: %{},
+        selected: [],
+        online: [],
+        error: nil
+      )
+
+    if connected?(socket), do: join_room(socket), else: {:ok, socket}
+  end
+
+  defp join_room(socket) do
+    %{code: code, token: token} = socket.assigns
 
     case Games.join(code, token) do
       {:ok, game} ->
-        if connected?(socket) do
-          Phoenix.PubSub.subscribe(Lexicafe.PubSub, Games.topic(code))
-          Phoenix.PubSub.subscribe(Lexicafe.PubSub, Games.presence_topic(code))
-          Presence.track(self(), Games.presence_topic(code), token, %{connected_at: System.system_time(:second)})
-        end
+        Phoenix.PubSub.subscribe(Lexicafe.PubSub, Games.topic(code))
+        Phoenix.PubSub.subscribe(Lexicafe.PubSub, Games.presence_topic(code))
+        Presence.track(self(), Games.presence_topic(code), token, %{
+          connected_at: System.system_time(:second)
+        })
 
-        {:ok,
-         socket
-         |> assign(code: code, token: token, game: game, draft: %{}, selected: [],
-           online: Games.online(code), error: nil)}
+        {:ok, assign(socket, game: game, online: Games.online(code))}
+
       {:error, reason} ->
-        {:ok, assign(socket, code: code, token: token, game: nil, error: reason,
-          draft: %{}, selected: [], online: [])}
+        {:ok, assign(socket, error: reason)}
     end
   end
 
@@ -166,7 +177,10 @@ defmodule LexicafeWeb.GameLive do
         <p :if={@flash["error"]} class="flash error" role="alert">{@flash["error"]}</p>
         <p :if={@flash["info"]} class="flash info" role="status">{@flash["info"]}</p>
       <% else %>
-        <div class="panel not-found">
+        <p :if={is_nil(@error)} id="room-connecting" class="banner waiting" role="status">
+          Conectando a la sala…
+        </p>
+        <div :if={@error} class="panel not-found">
           <h1>NO SE PUDO ABRIR LA SALA</h1>
           <p>{@error}</p>
           <a href="/" class="pixel-button primary">VOLVER AL INICIO</a>
