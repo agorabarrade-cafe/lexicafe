@@ -68,8 +68,52 @@ defmodule Lexicafe.Game.EngineTest do
     assert {:ok, finished} = Engine.place(played, "owner", placements)
     assert finished["last"]["words"] == ["CAFETERA"]
     assert finished["status"] == "finished"
+    assert Engine.public_view(finished, "owner").result == nil
     assert hd(finished["players"])["rack"] == []
     assert inventory(finished) == inventory(state)
+  end
+
+  test "rendirse fuera de turno da la victoria al rival y conserva la partida" do
+    state = Engine.new("DUEL", "duo", "owner", bag: @bag)
+    assert {:ok, joined, true} = Engine.join(state, "guest")
+    assert {:ok, played} = Engine.place(joined, "owner", first_move())
+    assert played["turn"] == 1
+    [leader, rival] = played["players"]
+    assert leader["score"] > rival["score"]
+
+    assert {:error, _} = Engine.surrender(played, "visitor", played["version"])
+    assert {:error, _} = Engine.surrender(played, "owner", joined["version"])
+    assert {:ok, finished} = Engine.surrender(played, "owner", played["version"])
+
+    result = %{"reason" => "surrender", "by_seat" => 0, "winner_seat" => 1}
+    assert finished["result"] == result
+    assert finished["status"] == "finished"
+    assert finished["version"] == played["version"] + 1
+
+    assert Map.drop(finished, ["result", "status", "version"]) ==
+             Map.drop(played, ["status", "version"])
+
+    assert Engine.public_view(finished, "guest").result == result
+    assert {:error, _} = Engine.surrender(finished, "owner", played["version"])
+    assert {:error, _} = Engine.surrender(finished, "guest", finished["version"])
+  end
+
+  test "la práctica y una sala en espera se cierran sin ganador" do
+    solo = Engine.new("SOLO", "solo", "owner", bag: @bag)
+    assert {:ok, played} = Engine.place(solo, "owner", first_move())
+    assert {:ok, closed} = Engine.surrender(played, "owner", played["version"])
+
+    assert Engine.public_view(closed, "owner").players ==
+             Engine.public_view(played, "owner").players
+
+    assert closed["result"]["winner_seat"] == nil
+
+    waiting = Engine.new("WAIT", "duo", "owner", bag: @bag)
+    assert {:error, _} = Engine.surrender(waiting, "guest", 0)
+    assert {:ok, closed} = Engine.surrender(waiting, "owner", 0)
+    assert closed["result"]["winner_seat"] == nil
+    assert {:error, _} = Engine.join(closed, "guest")
+    assert {:ok, ^closed, false} = Engine.join(closed, "owner")
   end
 
   defp inventory(state) do
@@ -87,6 +131,7 @@ defmodule Lexicafe.Game.EngineTest do
     assert {:ok, once} = Engine.pass(played, "owner")
     assert {:ok, twice} = Engine.pass(once, "owner")
     assert twice["status"] == "finished"
+    assert Engine.public_view(twice, "owner").result == nil
   end
 
   test "duelo: asigna letras distintas, turnos y nunca filtra atril contrario" do

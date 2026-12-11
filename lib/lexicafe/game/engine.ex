@@ -120,6 +120,28 @@ defmodule Lexicafe.Game.Engine do
     end
   end
 
+  def surrender(state, player_id, expected_version) do
+    seat = Enum.find_index(state["players"], &(&1["id"] == player_id))
+
+    cond do
+      is_nil(seat) ->
+        {:error, "No perteneces a esta partida."}
+
+      state["status"] not in ["waiting", "playing"] ->
+        {:error, "La partida ya terminó."}
+
+      state["version"] !== expected_version ->
+        {:error, "La partida cambió. Revisa el estado antes de volver a rendirte."}
+
+      true ->
+        winner = if length(state["players"]) == 2, do: 1 - seat
+        result = %{"reason" => "surrender", "by_seat" => seat, "winner_seat" => winner}
+
+        {:ok,
+         state |> Map.put("status", "finished") |> Map.put("result", result) |> bump_version()}
+    end
+  end
+
   def exchange(state, player_id, rack_index) when is_integer(rack_index),
     do: exchange(state, player_id, [rack_index])
 
@@ -200,11 +222,22 @@ defmodule Lexicafe.Game.Engine do
       status: state["status"],
       my_turn: state["status"] == "playing" and current != nil and current["id"] == player_id,
       active_seat: state["turn"],
-      last: state["last"],
+      last: public_last(state),
+      result: state["result"],
       bag_count: length(state["bag"]),
       version: state["version"]
     }
   end
+
+  defp public_last(%{"result" => %{"reason" => "surrender"}} = state) do
+    case List.first(state["history"] || []) || state["last"] do
+      %{"points" => points} = move when points > 0 -> Map.delete(move, "by")
+      %{"positions" => [_ | _]} = move -> Map.delete(move, "by")
+      _ -> nil
+    end
+  end
+
+  defp public_last(state), do: state["last"]
 
   defp active_player(state, player_id) do
     players = state["players"]

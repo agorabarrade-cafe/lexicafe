@@ -22,7 +22,9 @@ defmodule Lexicafe.Game.Server do
       {:ok, new_game, changed?} ->
         server = if changed?, do: persist(server, new_game), else: server
         {:reply, {:ok, Engine.public_view(server.game, player_id)}, server}
-      {:error, reason} -> {:reply, {:error, reason}, server}
+
+      {:error, reason} ->
+        {:reply, {:error, reason}, server}
     end
   end
 
@@ -66,12 +68,18 @@ defmodule Lexicafe.Game.Server do
     mutate(server, player_id, fn game -> Engine.exchange(game, player_id, indices) end)
   end
 
+  def handle_call({:surrender, player_id, version}, _from, server) do
+    mutate(server, player_id, fn game -> Engine.surrender(game, player_id, version) end)
+  end
+
   defp mutate(server, player_id, action) do
     case action.(server.game) do
       {:ok, new_game} ->
         server = persist(server, new_game)
         {:reply, {:ok, Engine.public_view(server.game, player_id)}, server}
-      {:error, reason} -> {:reply, {:error, reason}, server}
+
+      {:error, reason} ->
+        {:reply, {:error, reason}, server}
     end
   end
 

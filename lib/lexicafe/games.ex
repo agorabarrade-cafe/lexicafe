@@ -7,6 +7,7 @@ defmodule Lexicafe.Games do
     Enum.reduce_while(1..8, {:error, "No se pudo crear la sala."}, fn _, _ ->
       code = random_code()
       attrs = %{code: code, mode: mode, state: Engine.new(code, mode, player_id)}
+
       case %Match{} |> Match.changeset(attrs) |> Repo.insert() do
         {:ok, _} -> {:halt, {:ok, code}}
         {:error, _} -> {:cont, {:error, "No se pudo crear la sala."}}
@@ -23,6 +24,7 @@ defmodule Lexicafe.Games do
   def player_presence(code), do: call(code, :player_presence)
   def place(code, player_id, placements), do: call(code, {:place, player_id, placements})
   def pass(code, player_id), do: call(code, {:pass, player_id})
+  def surrender(code, player_id, version), do: call(code, {:surrender, player_id, version})
   def exchange(code, player_id, indices), do: call(code, {:exchange, player_id, indices})
 
   def topic(code), do: "lexicafe:#{code}"
@@ -41,14 +43,23 @@ defmodule Lexicafe.Games do
 
   defp ensure_server(code) do
     case Registry.lookup(Lexicafe.GameRegistry, code) do
-      [{pid, _}] -> {:ok, pid}
+      [{pid, _}] ->
+        {:ok, pid}
+
       [] ->
         if exists?(code) do
           case DynamicSupervisor.start_child(Lexicafe.GameSupervisor, {Server, code}) do
-            {:ok, pid} -> {:ok, pid}
-            {:error, {:already_started, pid}} -> {:ok, pid}
-            {:error, {:shutdown, {:failed_to_start_child, _, {:already_started, pid}}}} -> {:ok, pid}
-            {:error, reason} -> {:error, inspect(reason)}
+            {:ok, pid} ->
+              {:ok, pid}
+
+            {:error, {:already_started, pid}} ->
+              {:ok, pid}
+
+            {:error, {:shutdown, {:failed_to_start_child, _, {:already_started, pid}}}} ->
+              {:ok, pid}
+
+            {:error, reason} ->
+              {:error, inspect(reason)}
           end
         else
           {:error, "No existe esa sala."}
