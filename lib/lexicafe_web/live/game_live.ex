@@ -205,16 +205,20 @@ defmodule LexicafeWeb.GameLive do
               <div class="preview-points"><strong>—</strong><span>PUNTOS</span></div>
             <% end %>
           </div>
-          <button type="button" class="pixel-button primary play-word-button" phx-click="commit" disabled={not @game.my_turn or @move_preview.kind != :valid}>JUGAR PALABRA <span aria-hidden="true">➜</span></button>
+          <button type="button" class="pixel-button primary play-word-button" phx-click="commit" disabled={not @game.my_turn or @move_preview.kind != :valid}>
+            <span class="action-sprite sprite-play" aria-hidden="true"></span>
+            <span>JUGAR PALABRA</span>
+          </button>
           <div class="secondary-actions" role="group" aria-label="Acciones secundarias">
             <button type="button" class="secondary-action pass-action" phx-click="pass" disabled={not @game.my_turn}>
-              <span aria-hidden="true" class="action-icon">↷</span><span>PASAR<br/>TURNO</span>
+              <span class="action-sprite sprite-pass" aria-hidden="true"></span><span>PASAR TURNO</span>
             </button>
             <button type="button" class="secondary-action exchange-action" phx-click="exchange" disabled={not @game.my_turn or @selected == [] or map_size(@draft) > 0 or @game.bag_count < length(@selected)} aria-label={"Cambiar #{length(@selected)} letras seleccionadas"}>
-              <span aria-hidden="true" class="action-icon">⇄</span><span>CAMBIAR<br/>LETRAS <small>({length(@selected)})</small></span>
+              <span class="action-sprite sprite-exchange" aria-hidden="true"></span>
+              <span>CAMBIAR LETRAS <small :if={@selected != []}>{length(@selected)}</small></span>
             </button>
             <button type="button" class="secondary-action clear-action" phx-click="clear" disabled={not @game.my_turn or (map_size(@draft) == 0 and @selected == [])}>
-              <span aria-hidden="true" class="action-icon">×</span><span>BORRAR<br/>SELECCIÓN</span>
+              <span class="action-sprite sprite-clear" aria-hidden="true"></span><span>BORRAR SELECCIÓN</span>
             </button>
           </div>
           <button
@@ -226,7 +230,8 @@ defmodule LexicafeWeb.GameLive do
             phx-value-version={@game.version}
             aria-haspopup="dialog"
           >
-            Rendirse
+            <span class="action-sprite sprite-surrender" aria-hidden="true"></span>
+            <span>Rendirse</span>
           </button>
           <dialog
             :if={@surrender_version != nil}

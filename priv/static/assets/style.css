@@ -122,11 +122,9 @@ h1,h2,p{margin-top:0}.footnote{font-size:10px;color:#a98f77;text-align:center;li
 
 /* Jerarquía: una sola CTA principal y tres botones secundarios. */
 .play-word-button{width:100%;display:flex;justify-content:center;align-items:center;min-height:54px;background:#f3c47f!important;border-bottom:5px solid #b97b43;color:#26170d;font-size:14px;letter-spacing:.11em;box-shadow:3px 4px 0 #0f0b08}
-.play-word-button span{font-size:20px;line-height:.5;position:relative;top:-1px;margin-left:5px}
 .play-word-button:disabled{opacity:.55;filter:grayscale(.25)}
 .secondary-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:11px}
 .secondary-action{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:62px;padding:9px 5px;background:#41342b;color:#e8d7bf;border:1px solid #846f58;border-bottom:3px solid #796149;box-shadow:2px 2px 0 #130f0d;font-size:9px;font-weight:900;letter-spacing:.02em;line-height:1.4;text-align:center}
-.secondary-action .action-icon{font-size:23px;line-height:1;color:#cdb191;font-weight:1000}
 .secondary-action small{font-size:8px;color:#c1dacd}
 .secondary-action:hover:not(:disabled){background:#5c4a3b;border-color:#b59b76}
 .secondary-action:active:not(:disabled){transform:translateY(2px);box-shadow:none}
@@ -147,7 +145,6 @@ h1,h2,p{margin-top:0}.footnote{font-size:10px;color:#a98f77;text-align:center;li
   .preview-eyebrow{font-size:8px}
   .secondary-actions{gap:6px}
   .secondary-action{min-height:64px;padding:7px 3px;gap:3px;font-size:8px}
-  .secondary-action .action-icon{font-size:18px}
 }
 
 
@@ -187,14 +184,10 @@ h1,h2,p{margin-top:0}.footnote{font-size:10px;color:#a98f77;text-align:center;li
 .preview-points span{font-size:10px}
 .secondary-actions{gap:7px;margin-top:10px}
 .secondary-action{min-height:69px;flex-direction:column;gap:2px;font-size:clamp(9px,2.7vw,11px);letter-spacing:0;line-height:1.15;padding:7px 3px;font-weight:1000;border-width:2px;border-bottom-width:4px}
-.secondary-action .action-icon{font-size:29px;font-weight:1000;line-height:1.02}
 .secondary-action small{font-size:10px}
 .secondary-action.pass-action{background:#5c4334;color:#fff1cb;border-color:#b88d62;border-bottom-color:#835b3d}
-.secondary-action.pass-action .action-icon{color:#ffe1a0}
 .secondary-action.exchange-action{background:#245356;color:#d9fbef;border-color:#68aeac;border-bottom-color:#2f7779}
-.secondary-action.exchange-action .action-icon{color:#a4f6e2}
 .secondary-action.clear-action{background:#643c34;color:#ffe6d9;border-color:#bc7b68;border-bottom-color:#8f5144}
-.secondary-action.clear-action .action-icon{color:#ffc7ab;font-size:32px}
 .secondary-action:disabled{opacity:.64;filter:saturate(.66)}
 .help-details{margin:14px 0 0;border-top:1px solid #60483a;color:#bfa88e}
 .help-details summary{cursor:pointer;padding:10px 0;font-size:10px;font-weight:900;letter-spacing:.04em;list-style-position:inside;text-align:center;color:#c6b39c}
@@ -221,7 +214,6 @@ h1,h2,p{margin-top:0}.footnote{font-size:10px;color:#a98f77;text-align:center;li
   .preview-points strong{font-size:clamp(29px,8vw,36px)}
   .preview-points span{font-size:8px}
   .secondary-action{min-height:72px;font-size:clamp(9px,2.7vw,11px);padding:6px 2px;gap:3px}
-  .secondary-action .action-icon{font-size:27px}
 }
 @media(max-width:340px){
   .player-card{padding:8px 5px!important}
@@ -359,18 +351,81 @@ h1,h2,p{margin-top:0}.footnote{font-size:10px;color:#a98f77;text-align:center;li
   }
 }
 
-.surrender-action {
-  display: block;
-  min-height: 44px;
-  margin: 8px 0 0 auto;
-  padding: 0 10px;
-  border: 0;
-  background: transparent;
-  color: var(--cream);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+/* Five 16px frames in order: play, pass, exchange, clear, surrender. */
+.action-sprite {
+  --sprite-offset: 0%;
+  --sprite-size: 32px;
+  flex: none;
+  width: var(--sprite-size);
+  height: var(--sprite-size);
+  background: url("./game-action-sprites.png") var(--sprite-offset) center / 500% 100% no-repeat;
+  image-rendering: pixelated;
 }
-.surrender-action:hover { color: var(--honey); }
+.sprite-pass { --sprite-offset: 25%; }
+.sprite-exchange { --sprite-offset: 50%; }
+.sprite-clear { --sprite-offset: 75%; }
+.sprite-surrender { --sprite-offset: 100%; --sprite-size: 24px; }
+
+.play-word-button {
+  gap: 10px;
+  min-height: 63px;
+  font-size: clamp(17px, 4.2vw, 23px);
+  letter-spacing: .055em;
+  line-height: 1.15;
+}
+.play-word-button:disabled { opacity: .68; }
+.play-word-button:not(:disabled):hover { background: #ffda99 !important; }
+.secondary-actions { gap: clamp(5px, 1.4vw, 10px); }
+.secondary-actions .secondary-action {
+  flex-direction: row;
+  gap: 7px;
+  min-height: 62px;
+  padding: 8px;
+  text-align: left;
+  font-size: clamp(10px, 2.6vw, 12px);
+}
+.secondary-actions .secondary-action:disabled { opacity: .72; }
+.secondary-actions .secondary-action:hover:not(:disabled) { filter: brightness(1.22); }
+.secondary-actions small {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  min-height: 17px;
+  margin-left: 2px;
+  padding: 0 3px;
+  background: #163738;
+  border: 1px solid #68aeac;
+  color: #e5fff3;
+  vertical-align: middle;
+}
+@media (max-width: 480px) {
+  .secondary-actions .secondary-action {
+    flex-direction: column;
+    gap: 4px;
+    min-height: 72px;
+    padding: 6px 3px;
+    text-align: center;
+  }
+}
+.surrender-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 10px 0 0 auto;
+  padding: 0 12px 0 8px;
+  border: 1px solid #996b56;
+  border-bottom-width: 2px;
+  background: #33251e;
+  color: #ffdabf;
+  font-size: 12px;
+  font-weight: 800;
+}
+.surrender-action:hover {
+  border-color: #e0a086;
+  background: #503329;
+}
+.surrender-action:active { transform: translateY(1px); }
 .surrender-dialog {
   width: min(420px, calc(100% - 32px));
   color: var(--cream);
