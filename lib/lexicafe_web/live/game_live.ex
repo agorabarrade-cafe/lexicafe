@@ -52,7 +52,12 @@ defmodule LexicafeWeb.GameLive do
     assigns = assign(assigns, :move_preview, preview_state(assigns.game, assigns.draft))
 
     ~H"""
-    <main class="game-page page">
+    <main
+      id="game-page"
+      class="game-page page"
+      phx-hook="TileDrag"
+      data-drag-version={if(@game && @game.my_turn, do: @game.version)}
+    >
       <header class="game-topbar">
         <a href="/" class="back-link" aria-label="Ir al inicio">‹ SALIR</a>
         <div class="brand-small">LEXI<span>CAFÉ</span></div>
@@ -132,6 +137,9 @@ defmodule LexicafeWeb.GameLive do
                 id={"cell-#{index}"}
                 phx-click="cell"
                 phx-value-pos={index}
+                data-drop-cell={if(@game.my_turn and is_nil(letter), do: index)}
+                data-drag-source={if(@game.my_turn and provisional, do: "board")}
+                data-rack-index={Map.get(@draft, index)}
                 disabled={not @game.my_turn or (not provisional and is_nil(letter) and @selected == [])}
                 class={["board-cell", bonus_class(index), if(letter, do: "occupied", else: ""), if(provisional, do: "provisional", else: "")]}
                 aria-label={cell_label(letter, index, provisional)}
@@ -161,6 +169,8 @@ defmodule LexicafeWeb.GameLive do
                 type="button"
                 phx-click="select"
                 phx-value-index={index}
+                data-drag-source={if(@game.my_turn and not rack_used?(@draft, index), do: "rack")}
+                data-rack-index={index}
                 disabled={not @game.my_turn or rack_used?(@draft, index)}
                 class={["rack-tile", if(index in @selected, do: "selected", else: ""), if(List.last(@selected) == index, do: "active-selection", else: ""), if(rack_used?(@draft, index), do: "used", else: "")]}
                 aria-label={"Seleccionar #{letter}, #{TileBag.points(letter)} puntos"}
@@ -256,11 +266,7 @@ defmodule LexicafeWeb.GameLive do
 
       cond do
         Map.has_key?(draft, pos) ->
-          {:noreply,
-           socket
-           |> assign(draft: Map.delete(draft, pos))
-           |> show_activity(:moving)
-           |> clear_flash(:error)}
+          {:noreply, update_draft(socket, Map.delete(draft, pos))}
 
         Enum.at(socket.assigns.game.board, pos) != nil ->
           {:noreply, socket}
@@ -275,17 +281,31 @@ defmodule LexicafeWeb.GameLive do
 
           {:noreply,
            socket
-           |> assign(
-             draft: Map.put(draft, pos, index),
-             selected: List.delete(socket.assigns.selected, index)
-           )
-           |> show_activity(:moving)
-           |> clear_flash(:error)}
+           |> place_from_rack(draft, pos, index)}
       end
     else
       _ -> {:noreply, socket}
     end
   end
+
+  def handle_event("drop_tile", params, socket) when is_map(params) do
+    %{game: game, draft: draft, code: code, token: token} = socket.assigns
+
+    with %{my_turn: true, version: version} <- game,
+         {:ok, ^version} <- parse_int(params["version"]),
+         {:ok, index} <- parse_int(params["rack_index"]),
+         true <- index >= 0 and index < length(game.rack),
+         {:ok, pos} <- parse_int(params["destination"]),
+         true <- pos in 0..120,
+         nil <- tile_at(game, draft, pos),
+         {:ok, %{my_turn: true, version: ^version}} <- Games.snapshot(code, token) do
+      {:noreply, drop_tile(socket, draft, params, pos, index)}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("drop_tile", _params, socket), do: {:noreply, socket}
 
   def handle_event("clear", _params, socket) do
     {:noreply,
@@ -349,6 +369,31 @@ defmodule LexicafeWeb.GameLive do
       end
 
     {:noreply, socket}
+  end
+
+  defp drop_tile(socket, draft, %{"source" => "rack"}, pos, index) do
+    if rack_used?(draft, index), do: socket, else: place_from_rack(socket, draft, pos, index)
+  end
+
+  defp drop_tile(socket, draft, %{"source" => "board", "origin" => origin}, pos, index) do
+    with {:ok, origin} <- parse_int(origin),
+         ^index <- Map.get(draft, origin) do
+      update_draft(socket, draft |> Map.delete(origin) |> Map.put(pos, index))
+    else
+      _ -> socket
+    end
+  end
+
+  defp drop_tile(socket, _draft, _params, _pos, _index), do: socket
+
+  defp place_from_rack(socket, draft, pos, index) do
+    socket
+    |> assign(selected: List.delete(socket.assigns.selected, index))
+    |> update_draft(Map.put(draft, pos, index))
+  end
+
+  defp update_draft(socket, draft) do
+    socket |> assign(draft: draft) |> show_activity(:moving) |> clear_flash(:error)
   end
 
   defp apply_snapshot(%{assigns: %{game: previous}} = socket, game)

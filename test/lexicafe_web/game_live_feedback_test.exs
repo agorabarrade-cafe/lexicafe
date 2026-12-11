@@ -167,6 +167,78 @@ defmodule LexicafeWeb.GameLiveFeedbackTest do
     assert result.(owner) == result.(rival)
   end
 
+  test "suelta y recoloca una ficha repetida por índice, manteniendo la selección para intercambio" do
+    code = room("solo", ~w(A A R E E S T O))
+    owner = join(code, "owner")
+    owner = event(owner, "select", %{"index" => "0"})
+    owner = event(owner, "select", %{"index" => "1"})
+
+    owner = drop(owner, "rack", 0, 58)
+    html = rendered(owner)
+    assert Floki.find(html, "#cell-58.provisional[data-rack-index='0']") != []
+    assert Floki.find(html, "#rack-0[disabled]") != []
+    assert Floki.find(html, "#rack-1.selected:not([disabled])") != []
+    assert Floki.find(html, "#move-preview.invalid") != []
+
+    owner = drop(owner, "board", 0, 60, %{"origin" => "58"})
+    html = rendered(owner)
+    assert Floki.find(html, "#cell-58[data-drop-cell='58']:not(.provisional)") != []
+    assert Floki.find(html, "#cell-60.provisional[data-rack-index='0']") != []
+    assert Floki.find(html, "#move-preview.valid .preview-points") |> Floki.text() =~ "+"
+
+    owner = event(owner, "cell", %{"pos" => "60"})
+    html = rendered(owner)
+    assert Floki.find(html, "#rack-0:not([disabled])") != []
+    assert Floki.find(html, "button.exchange-action:not([disabled])") != []
+    assert Floki.find(html, "#rack-1.selected") != []
+
+    clicked = event(owner, "cell", %{"pos" => "60"})
+    assert Floki.find(rendered(clicked), "#cell-60.provisional[data-rack-index='1']") != []
+    owner = drop(owner, "rack", 0, 58)
+    owner = drop(owner, "board", 0, 60, %{"origin" => "58"})
+    owner = event(owner, "commit", %{})
+    assert Enum.sort(owner.assigns.game.last["positions"]) == @cross
+    assert Floki.find(rendered(owner), "#cell-60.occupied:not(.provisional)") != []
+    assert Floki.find(rendered(owner), "#cell-58:not(.occupied)") != []
+  end
+
+  test "rechaza destinos ocupados, orígenes inválidos y sueltas obsoletas" do
+    code = room("duo", ~w(A A R))
+    owner = join(code, "owner")
+    rival = join(code, "rival")
+
+    assert drop(rival, "rack", 0, 60) == rival
+    assert drop(owner, "rack", 0, 60, %{"version" => "0"}) == owner
+    assert drop(owner, "rack", -1, 60) == owner
+    assert drop(owner, "rack", 3, 60) == owner
+    assert drop(owner, "rack", 0, -1) == owner
+    assert drop(owner, "rack", 0, 121) == owner
+    assert drop(owner, "rack", 0, 59) == owner
+    assert drop(owner, "board", 0, 60, %{"origin" => "59"}) == owner
+
+    owner = drop(owner, "rack", 0, 60)
+    assert drop(owner, "rack", 0, 58) == owner
+    assert drop(owner, "rack", 1, 60) == owner
+    assert drop(owner, "board", 1, 58, %{"origin" => "60"}) == owner
+    assert drop(owner, "board", 0, 60, %{"origin" => "60"}) == owner
+    assert drop(owner, "board", 0, 59, %{"origin" => "60"}) == owner
+
+    committed = event(owner, "commit", %{})
+    assert drop(owner, "board", 0, 58, %{"origin" => "60"}) == owner
+    assert drop(committed, "rack", 0, 58) == committed
+  end
+
+  defp drop(socket, source, index, destination, extra \\ %{}) do
+    params = %{
+      "source" => source,
+      "rack_index" => to_string(index),
+      "destination" => to_string(destination),
+      "version" => to_string(socket.assigns.game.version)
+    }
+
+    event(socket, "drop_tile", Map.merge(params, extra))
+  end
+
   defp pass_and_sync(active, other) do
     active = event(active, "pass", %{})
     assert_receive :game_updated

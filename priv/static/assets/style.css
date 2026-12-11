@@ -275,3 +275,86 @@ h1,h2,p{margin-top:0}.footnote{font-size:10px;color:#a98f77;text-align:center;li
 @media (prefers-reduced-motion: reduce) {
   .turn-notice { animation: none; }
 }
+
+[data-drag-source] {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.board-cell[data-drop-cell] > * {
+  pointer-events: none;
+}
+
+.drag-tile, .drag-target {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 100;
+}
+
+.drag-tile {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  background: linear-gradient(150deg, #ffedc5, #deb77f);
+  color: #422b1b;
+  border: 2px solid #f6dfb3;
+  border-bottom: 4px solid #a57743;
+  box-shadow: 0 4px 12px #24170f99;
+  font-size: 25px;
+  font-weight: 900;
+}
+
+.drag-tile small {
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  font-size: 10px;
+}
+
+.drag-target {
+  outline: 3px solid #482e20;
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px #fff2bb;
+}
+
+@media (max-width: 480px) {
+  .game-page {
+    padding-inline: 6px;
+  }
+
+  .board-panel {
+    padding: 3px 3px 6px;
+  }
+
+  .board-grid {
+    gap: 1px;
+    padding: 1px;
+  }
+
+  .rack-panel {
+    margin-top: 10px;
+  }
+
+  .tile-rack {
+    padding-inline: 5px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .game-page {
+    max-width: 420px;
+  }
+
+  .board-panel {
+    padding: 4px;
+  }
+
+  .rack-panel {
+    margin-top: 9px;
+  }
+}
