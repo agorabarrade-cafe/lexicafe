@@ -33,7 +33,8 @@ defmodule Lexicafe.MixProject do
       {:jason, "~> 1.4"},
       {:ecto_sql, "~> 3.13"},
       {:postgrex, ">= 0.0.0"},
-      {:floki, ">= 0.36.0", only: :test}
+      {:floki, ">= 0.36.0", only: :test},
+      {:lazy_html, "~> 0.1.0", only: :test}
     ]
   end
 
