@@ -280,7 +280,10 @@ defmodule LexicafeWeb.GameLiveFeedbackTest do
 
   defp join(code, token) do
     socket = %Socket{transport_pid: self(), assigns: %{__changed__: %{}, flash: %{}}}
-    assert {:ok, socket} = GameLive.mount(%{"code" => code}, %{"player_token" => token}, socket)
+
+    assert {:ok, socket, layout: false} =
+             GameLive.mount(%{"code" => code}, %{"player_token" => token}, socket)
+
     socket
   end
 

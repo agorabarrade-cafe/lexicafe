@@ -358,3 +358,32 @@ h1,h2,p{margin-top:0}.footnote{font-size:10px;color:#a98f77;text-align:center;li
     margin-top: 9px;
   }
 }
+
+.surrender-action {
+  display: block;
+  min-height: 44px;
+  margin: 8px 0 0 auto;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--cream);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.surrender-action:hover { color: var(--honey); }
+.surrender-dialog {
+  width: min(420px, calc(100% - 32px));
+  color: var(--cream);
+}
+.surrender-dialog::backdrop { background: rgb(19 14 11 / 75%); }
+.surrender-dialog h2 { margin: 0 0 8px; color: var(--honey); }
+.surrender-dialog p { margin: 0 0 16px; }
+.surrender-controls { display: flex; flex-wrap: wrap; gap: 10px; }
+.surrender-controls .secondary-action {
+  flex: 1 1 125px;
+  min-height: 44px;
+  padding: 8px;
+  font-size: 13px;
+}
+.surrender-controls #surrender-confirm { background: #643c34; border-color: #bc7b68; }
+.surrender-controls #surrender-confirm:hover { background: #78483e; }

@@ -2,7 +2,7 @@ defmodule LexicafeWeb.GameLive do
   use Phoenix.LiveView
   alias Lexicafe.Games
   alias Lexicafe.Game.{Rules, TileBag}
-  alias LexicafeWeb.Presence
+  alias LexicafeWeb.{Layouts, Presence}
 
   @activity_timeout_ms 3_000
   @move_feedback_timeout_ms 4_000
@@ -16,6 +16,7 @@ defmodule LexicafeWeb.GameLive do
         game: nil,
         draft: %{},
         selected: [],
+        surrender_version: nil,
         player_presence: [],
         activity: nil,
         activity_timer: nil,
@@ -25,25 +26,28 @@ defmodule LexicafeWeb.GameLive do
         error: nil
       )
 
-    if connected?(socket), do: join_room(socket), else: {:ok, socket}
+    if connected?(socket), do: join_room(socket), else: {:ok, socket, layout: false}
   end
 
   defp join_room(socket) do
     %{code: code, token: token} = socket.assigns
 
+    Phoenix.PubSub.subscribe(Lexicafe.PubSub, Games.topic(code))
+
     case Games.join(code, token) do
       {:ok, game} ->
-        Phoenix.PubSub.subscribe(Lexicafe.PubSub, Games.topic(code))
         Phoenix.PubSub.subscribe(Lexicafe.PubSub, Games.presence_topic(code))
 
         Presence.track(self(), Games.presence_topic(code), token, %{
           connected_at: System.system_time(:second)
         })
 
-        {:ok, assign(socket, game: game, player_presence: Games.player_presence(code))}
+        {:ok, assign(socket, game: game, player_presence: Games.player_presence(code)),
+         layout: false}
 
       {:error, reason} ->
-        {:ok, assign(socket, error: reason)}
+        Phoenix.PubSub.unsubscribe(Lexicafe.PubSub, Games.topic(code))
+        {:ok, assign(socket, error: reason), layout: false}
     end
   end
 
@@ -52,6 +56,7 @@ defmodule LexicafeWeb.GameLive do
     assigns = assign(assigns, :move_preview, preview_state(assigns.game, assigns.draft))
 
     ~H"""
+    <Layouts.app flash={@flash}>
     <main
       id="game-page"
       class="game-page page"
@@ -117,8 +122,10 @@ defmodule LexicafeWeb.GameLive do
         <div :if={@game.status == "waiting"} class="banner waiting" role="status">
           Esperando al segundo jugador. Comparte el código <strong>{@code}</strong>.
         </div>
-        <div :if={@game.status == "finished"} id="game-result" class="banner finished" role="status">
-          PARTIDA TERMINADA · {winner_label(@game)}
+        <div role="status" aria-atomic="true">
+          <div :if={@game.status == "finished"} id="game-result" class="banner finished" tabindex="-1">
+            {result_label(@game)}
+          </div>
         </div>
         <div class="invite-row solo-invite"><span>FICHAS EN LA BOLSA <strong>{@game.bag_count}</strong></span></div>
 
@@ -210,14 +217,51 @@ defmodule LexicafeWeb.GameLive do
               <span aria-hidden="true" class="action-icon">×</span><span>BORRAR<br/>SELECCIÓN</span>
             </button>
           </div>
+          <button
+            :if={@game.status in ["waiting", "playing"]}
+            type="button"
+            id="surrender-action"
+            class="surrender-action"
+            phx-click="open_surrender"
+            phx-value-version={@game.version}
+            aria-haspopup="dialog"
+          >
+            Rendirse
+          </button>
+          <dialog
+            :if={@surrender_version != nil}
+            id="surrender-dialog"
+            class="panel surrender-dialog"
+            phx-hook="SurrenderDialog"
+            phx-update="ignore"
+            aria-labelledby="surrender-title"
+            aria-describedby="surrender-consequence"
+          >
+            <h2 id="surrender-title">¿Rendirse?</h2>
+            <p id="surrender-consequence">{surrender_consequence(@game)}</p>
+            <div class="surrender-controls">
+              <button type="button" id="surrender-cancel" class="secondary-action" phx-click="cancel_surrender" autofocus>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                id="surrender-confirm"
+                class="secondary-action"
+                phx-click="confirm_surrender"
+                phx-value-version={@surrender_version}
+              >
+                Confirmar rendición
+              </button>
+            </div>
+          </dialog>
           <details class="help-details">
             <summary>¿CÓMO JUGAR Y CUÁNDO TERMINA LA PARTIDA?</summary>
             <p>Selecciona una o varias letras en tu atril y luego toca una casilla libre del tablero. Se coloca la última letra seleccionada. Toca una casilla provisional para devolver esa letra al atril. Las letras ya confirmadas no se pueden retirar.</p>
-            <p>Si no puedes formar una palabra válida, usa Pasar turno aunque queden casillas libres. La partida termina tras 2 turnos seguidos sin colocar fichas en modo solo o 4 en duelo. Cambiar letras también cuenta como un turno sin colocar. Una jugada válida reinicia el conteo.</p>
+            <p>Si no puedes formar una palabra válida, usa Pasar turno aunque queden casillas libres. La partida termina tras 2 turnos seguidos sin colocar fichas en modo solo o 4 en duelo. Cambiar letras también cuenta como un turno sin colocar. Una jugada válida reinicia el conteo. La partida también termina si se agotan la bolsa y un atril, o si alguien confirma que se rinde.</p>
           </details>
         </section>
 
-        <div :if={@game.last} class="last-move" role="status">
+        <div :if={@game.last} id="last-move" class="last-move" role="status">
           <span>ÚLTIMA JUGADA</span>
           <strong>{Enum.join(@game.last["words"], " · ")}</strong>
           <b>+{@game.last["points"]}</b>
@@ -235,6 +279,7 @@ defmodule LexicafeWeb.GameLive do
         </div>
       <% end %>
     </main>
+    </Layouts.app>
     """
   end
 
@@ -334,6 +379,36 @@ defmodule LexicafeWeb.GameLive do
     end
   end
 
+  def handle_event("open_surrender", %{"version" => raw}, socket) do
+    with %{status: status, version: version} when status in ["waiting", "playing"] <-
+           socket.assigns.game,
+         {:ok, ^version} <- parse_int(raw) do
+      {:noreply, assign(socket, :surrender_version, version)}
+    else
+      _ -> {:noreply, socket}
+    end
+  end
+
+  def handle_event("open_surrender", _params, socket), do: {:noreply, socket}
+
+  def handle_event("cancel_surrender", _params, socket) do
+    {:noreply, assign(socket, :surrender_version, nil)}
+  end
+
+  def handle_event("confirm_surrender", params, socket) do
+    %{code: code, token: token, surrender_version: version} = socket.assigns
+
+    case parse_int(params["version"]) do
+      {:ok, ^version} ->
+        socket
+        |> assign(:surrender_version, nil)
+        |> apply_move(Games.surrender(code, token, version))
+
+      _ ->
+        {:noreply, socket}
+    end
+  end
+
   @impl true
   def handle_info(:game_updated, socket) do
     case Games.snapshot(socket.assigns.code, socket.assigns.token) do
@@ -398,7 +473,7 @@ defmodule LexicafeWeb.GameLive do
 
   defp apply_snapshot(%{assigns: %{game: previous}} = socket, game)
        when game.version > previous.version do
-    positions = game.last["positions"] || []
+    positions = if game.result, do: [], else: game.last["positions"] || []
 
     turn_notice? =
       game.mode == "duo" and game.my_turn and previous.status == "playing" and
@@ -414,6 +489,7 @@ defmodule LexicafeWeb.GameLive do
     socket
     |> assign(
       game: game,
+      surrender_version: nil,
       draft: %{},
       selected: [],
       move_feedback_timer: timer,
@@ -538,6 +614,31 @@ defmodule LexicafeWeb.GameLive do
 
   defp cell_label(letter, pos, provisional),
     do: "Casilla #{pos + 1}: #{letter}#{if provisional, do: " (sin confirmar)", else: ""}"
+
+  defp surrender_consequence(%{status: "waiting"}),
+    do: "La sala se cerrará y el enlace dejará de admitir jugadores."
+
+  defp surrender_consequence(%{mode: "solo"}),
+    do: "La práctica terminará y conservarás los puntos que llevas."
+
+  defp surrender_consequence(_game), do: "El duelo terminará y ganará tu rival."
+
+  defp result_label(%{result: %{"reason" => "surrender", "winner_seat" => winner}} = game)
+       when is_integer(winner) do
+    %{name: surrendering} = Enum.at(game.players, game.result["by_seat"])
+    %{name: winning} = Enum.at(game.players, winner)
+    "#{surrendering} se rindió. Gana #{winning}."
+  end
+
+  defp result_label(%{result: %{"reason" => "surrender"}, mode: "solo", players: [player]}) do
+    points = if player.score == 1, do: "punto", else: "puntos"
+    "Práctica terminada con #{player.score} #{points}."
+  end
+
+  defp result_label(%{result: %{"reason" => "surrender"}}),
+    do: "El anfitrión cerró la sala."
+
+  defp result_label(game), do: "PARTIDA TERMINADA · #{winner_label(game)}"
 
   defp winner_label(game) do
     sorted = Enum.sort_by(game.players, & &1.score, :desc)

@@ -169,6 +169,28 @@
         }
       }
     },
+    SurrenderDialog: {
+      mounted() {
+        this.onCancel = (event) => {
+          event.preventDefault();
+          this.el.querySelector('#surrender-cancel').click();
+        };
+        this.el.addEventListener('cancel', this.onCancel);
+        this.el.showModal();
+      },
+
+      destroyed() {
+        this.el.removeEventListener('cancel', this.onCancel);
+        this.el.close();
+        requestAnimationFrame(() => {
+          if (!document.getElementById('surrender-dialog')) {
+            const target = document.getElementById('surrender-action')
+              || document.getElementById('game-result');
+            target?.focus();
+          }
+        });
+      }
+    },
     CopyInvite: {
       mounted() {
         this.onCopy = async () => {

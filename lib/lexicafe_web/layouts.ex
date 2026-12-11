@@ -59,9 +59,14 @@ defmodule LexicafeWeb.Layouts do
     """
   end
 
+  attr(:flash, :map)
+  slot(:inner_block)
+
   def app(assigns) do
+    assigns = assign_new(assigns, :inner_content, fn -> nil end)
+
     ~H"""
-    <div class="app-shell">{@inner_content}</div>
+    <div class="app-shell">{@inner_content || render_slot(@inner_block)}</div>
     """
   end
 end
