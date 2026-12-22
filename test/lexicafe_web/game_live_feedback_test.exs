@@ -5,7 +5,7 @@ defmodule LexicafeWeb.GameLiveFeedbackTest do
   alias Lexicafe.Repo
   alias Lexicafe.Game.{Engine, Match, Rules, Server, TileBag}
   alias LexicafeWeb.GameLive
-  alias Phoenix.LiveView.Socket
+  alias Phoenix.LiveView.{Socket, Utils}
 
   @cross [49, 59, 60, 61, 71]
 
@@ -226,6 +226,51 @@ defmodule LexicafeWeb.GameLiveFeedbackTest do
     committed = event(owner, "commit", %{})
     assert drop(owner, "board", 0, 58, %{"origin" => "60"}) == owner
     assert drop(committed, "rack", 0, 58) == committed
+  end
+
+  test "el borrador suena solo al cambiar mediante toque o arrastre" do
+    owner = join(room("solo", ~w(A A R)), "owner") |> assert_sound([])
+    owner = event(owner, "select", %{"index" => "0"}) |> assert_sound([])
+    owner = event(owner, "cell", %{"pos" => "60"}) |> assert_sound([:tile])
+    owner = drop(owner, "rack", 1, 60) |> assert_sound([])
+    owner = drop(owner, "board", 0, 58, %{"origin" => "60"}) |> assert_sound([:tile])
+    owner = event(owner, "cell", %{"pos" => "58"}) |> assert_sound([:remove])
+    owner = event(owner, "clear", %{}) |> assert_sound([])
+    owner = drop(owner, "rack", 1, 60) |> assert_sound([:tile])
+    event(owner, "clear", %{}) |> assert_sound([:remove])
+  end
+
+  test "cada sesión emite un efecto por versión y reabrir es silencioso" do
+    code = room("duo", ~w(A R))
+    owner = join(code, "owner") |> assert_sound([])
+    rival = join(code, "rival") |> assert_sound([])
+    owner = event(owner, "commit", %{}) |> assert_sound([:error])
+    owner = drop(owner, "rack", 0, 60) |> assert_sound([:tile])
+    owner = event(owner, "commit", %{}) |> assert_sound([:word])
+    assert_receive :game_updated
+    owner = updated(owner) |> assert_sound([])
+    rival = updated(rival) |> assert_sound([:turn])
+    rival = updated(rival) |> assert_sound([])
+    join(code, "rival") |> assert_sound([])
+
+    rival = event(rival, "pass", %{}) |> assert_sound([:pass])
+    assert_receive :game_updated
+    updated(rival) |> assert_sound([])
+    updated(owner) |> assert_sound([:turn])
+  end
+
+  test "el cambio de ficha y el pase tienen efectos distintos en práctica" do
+    owner = join(room("solo", ~w(A A R E E S T O)), "owner")
+    owner = event(owner, "select", %{"index" => "0"})
+    owner = event(owner, "exchange", %{}) |> assert_sound([:exchange])
+    owner = event(owner, "pass", %{}) |> assert_sound([:pass])
+    assert owner.assigns.game.status == "finished"
+    updated(owner) |> assert_sound([])
+  end
+
+  defp assert_sound(socket, effects) do
+    assert Utils.get_push_events(socket) == Enum.map(effects, &["board-sound", %{effect: &1}])
+    Utils.clear_temp(socket)
   end
 
   defp drop(socket, source, index, destination, extra \\ %{}) do

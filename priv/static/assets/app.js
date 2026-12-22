@@ -4,7 +4,110 @@
     return;
   }
   const token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+  const soundPreference = 'lexicafe.board-sound';
+  // Each note specifies frequency, delay and duration in seconds.
+  const boardSounds = {
+    tile: [[560, 0, 0.055]],
+    remove: [[350, 0, 0.03]],
+    word: [[392, 0, 0.19], [494, 0, 0.19], [587, 0, 0.19]],
+    exchange: [[523, 0, 0.065], [659, 0.05, 0.065], [784, 0.1, 0.085]],
+    pass: [[440, 0, 0.075], [294, 0.07, 0.105]],
+    error: [[196, 0, 0.13]],
+    turn: [[587, 0, 0.11], [880, 0.12, 0.18]]
+  };
+
   const hooks = {
+    BoardSound: {
+      mounted() {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) {
+          this.el.disabled = true;
+          return;
+        }
+
+        this.enabled = false;
+        try {
+          this.enabled = localStorage.getItem(soundPreference) === 'on';
+        } catch (_) {
+          // Storage can be unavailable while audio still works for this page.
+        }
+
+        this.listeners = new AbortController();
+        const options = {capture: true, signal: this.listeners.signal};
+        const activate = async (event) => {
+          if (!event.isTrusted) return;
+
+          if (event.type === 'click' && this.el.contains(event.target)) {
+            this.enabled = !this.enabled;
+            this.updateSoundButton();
+            if (this.output) this.output.gain.value = this.enabled ? 0.045 : 0;
+
+            try {
+              localStorage.setItem(soundPreference, this.enabled ? 'on' : 'off');
+            } catch (_) {
+              // Keep the current preference in memory.
+            }
+          }
+
+          if (!this.enabled || this.audio?.state === 'running') return;
+          try {
+            if (!this.audio) {
+              this.audio = new AudioContext();
+              this.output = this.audio.createGain();
+              this.output.gain.value = 0.045;
+              this.output.connect(this.audio.destination);
+            }
+            await this.audio.resume();
+          } catch (_) {
+            // Audio availability must never interfere with playing the game.
+          }
+        };
+
+        const page = this.el.closest('#game-page');
+        page.addEventListener('click', activate, options);
+        page.addEventListener('pointerup', activate, options);
+        this.handleEvent('board-sound', ({effect}) => this.playSound(effect));
+        this.updateSoundButton();
+      },
+
+      updateSoundButton() {
+        this.el.setAttribute('aria-pressed', String(this.enabled));
+        this.el.querySelector('.board-sound-state').textContent = this.enabled ? 'activado' : 'desactivado';
+      },
+
+      playSound(effect) {
+        if (!this.enabled || this.audio?.state !== 'running' || !Object.hasOwn(boardSounds, effect)) return;
+
+        const time = this.audio.currentTime;
+        try {
+          for (const [frequency, delay, duration] of boardSounds[effect]) {
+            const start = time + delay;
+            const end = start + duration;
+            const tone = this.audio.createOscillator();
+            const envelope = this.audio.createGain();
+
+            tone.frequency.value = frequency;
+            envelope.gain.setValueAtTime(0, start);
+            envelope.gain.linearRampToValueAtTime(0.6, start + 0.005);
+            envelope.gain.exponentialRampToValueAtTime(0.001, end);
+            tone.connect(envelope).connect(this.output);
+            tone.onended = () => {
+              tone.disconnect();
+              envelope.disconnect();
+            };
+            tone.start(start);
+            tone.stop(end);
+          }
+        } catch (_) {
+          // A browser can interrupt playback while a sound is being scheduled.
+        }
+      },
+
+      destroyed() {
+        this.listeners?.abort();
+        this.audio?.close().catch(() => {});
+      }
+    },
     TileDrag: {
       mounted() {
         this.listeners = new AbortController();

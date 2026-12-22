@@ -442,3 +442,81 @@ h1,h2,p{margin-top:0}.footnote{font-size:10px;color:#a98f77;text-align:center;li
 }
 .surrender-controls #surrender-confirm { background: #643c34; border-color: #bc7b68; }
 .surrender-controls #surrender-confirm:hover { background: #78483e; }
+
+.board-tools {
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 6px;
+}
+
+.board-sound {
+  --sound-face: #373a41;
+  --sound-edge: #858a93;
+  --sound-highlight: #535862;
+  --sound-base: #24262c;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 10px 4px 6px;
+  border: 2px solid var(--sound-edge);
+  background: var(--sound-face);
+  color: #e6e8ec;
+  box-shadow: inset 0 2px var(--sound-highlight), inset 0 -3px var(--sound-base), 2px 3px #150e0b;
+  font: inherit;
+  text-align: left;
+  transition: filter .15s, transform .12s;
+}
+
+.board-sound[aria-pressed="true"] {
+  --sound-face: #25466e;
+  --sound-edge: #83b9f4;
+  --sound-highlight: #3d6a9d;
+  --sound-base: #18304d;
+  color: #e0efff;
+}
+
+.board-sound:hover:not(:disabled) { filter: brightness(1.15); }
+.board-sound:active:not(:disabled) { transform: translateY(2px); }
+.board-sound:focus-visible { outline-color: #a8d2ff; }
+
+.board-sound-label {
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.board-sound-state { min-width: 11ch; font-size: 9px; font-weight: 700; }
+
+.board-sound-icon {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 26px;
+  border: 1px solid var(--sound-edge);
+  background: var(--sound-base);
+}
+
+/* Stepped speaker with a mute mark or sound waves. */
+.board-sound-icon::before,
+.board-sound-icon::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  background: currentColor;
+}
+
+.board-sound-icon::before {
+  clip-path: polygon(0 25%, 33% 25%, 33% 12.5%, 44% 12.5%, 44% 0, 56% 0, 56% 100%, 44% 100%, 44% 87.5%, 33% 87.5%, 33% 75%, 0 75%);
+}
+
+.board-sound-icon::after {
+  clip-path: polygon(67% 25%, 78% 25%, 78% 37.5%, 89% 37.5%, 89% 25%, 100% 25%, 100% 37.5%, 89% 37.5%, 89% 62.5%, 100% 62.5%, 100% 75%, 89% 75%, 89% 62.5%, 78% 62.5%, 78% 75%, 67% 75%, 67% 62.5%, 78% 62.5%, 78% 37.5%, 67% 37.5%);
+}
+
+.board-sound[aria-pressed="true"] .board-sound-icon::after {
+  clip-path: polygon(67% 0, 78% 0, 78% 12.5%, 89% 12.5%, 89% 25%, 100% 25%, 100% 75%, 89% 75%, 89% 87.5%, 78% 87.5%, 78% 100%, 67% 100%, 67% 75%, 78% 75%, 78% 62.5%, 89% 62.5%, 89% 37.5%, 78% 37.5%, 78% 25%, 67% 25%);
+}

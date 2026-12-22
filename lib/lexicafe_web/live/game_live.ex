@@ -127,7 +127,16 @@ defmodule LexicafeWeb.GameLive do
             {result_label(@game)}
           </div>
         </div>
-        <div class="invite-row solo-invite"><span>FICHAS EN LA BOLSA <strong>{@game.bag_count}</strong></span></div>
+        <div class="invite-row board-tools">
+          <button type="button" id="board-sound" class="board-sound" phx-hook="BoardSound" phx-update="ignore" aria-label="Sonido del tablero" aria-pressed="false">
+            <span class="board-sound-icon" aria-hidden="true"></span>
+            <span class="board-sound-label">
+              Sonido
+              <span class="board-sound-state" aria-hidden="true">desactivado</span>
+            </span>
+          </button>
+          <span>FICHAS EN LA BOLSA <strong>{@game.bag_count}</strong></span>
+        </div>
 
         <section
           id="game-board"
@@ -316,7 +325,7 @@ defmodule LexicafeWeb.GameLive do
 
       cond do
         Map.has_key?(draft, pos) ->
-          {:noreply, update_draft(socket, Map.delete(draft, pos))}
+          {:noreply, update_draft(socket, Map.delete(draft, pos), :remove)}
 
         Enum.at(socket.assigns.game.board, pos) != nil ->
           {:noreply, socket}
@@ -359,14 +368,21 @@ defmodule LexicafeWeb.GameLive do
 
   def handle_event("clear", _params, socket) do
     {:noreply,
-     socket |> assign(draft: %{}, selected: []) |> clear_activity() |> clear_flash(:error)}
+     socket
+     |> clear_draft_sound()
+     |> assign(draft: %{}, selected: [])
+     |> clear_activity()
+     |> clear_flash(:error)}
   end
 
   def handle_event("commit", _params, socket) do
     placements =
       Enum.map(socket.assigns.draft, fn {pos, index} -> %{"pos" => pos, "rack_index" => index} end)
 
-    apply_move(socket, Games.place(socket.assigns.code, socket.assigns.token, placements))
+    case Games.place(socket.assigns.code, socket.assigns.token, placements) do
+      {:error, _reason} = error -> socket |> play_sound(:error) |> apply_move(error)
+      result -> apply_move(socket, result)
+    end
   end
 
   def handle_event("pass", _params, socket) do
@@ -472,9 +488,20 @@ defmodule LexicafeWeb.GameLive do
     |> update_draft(Map.put(draft, pos, index))
   end
 
-  defp update_draft(socket, draft) do
-    socket |> assign(draft: draft) |> show_activity(:moving) |> clear_flash(:error)
+  defp update_draft(socket, draft, effect \\ :tile) do
+    socket
+    |> assign(draft: draft)
+    |> show_activity(:moving)
+    |> clear_flash(:error)
+    |> play_sound(effect)
   end
+
+  defp clear_draft_sound(%{assigns: %{draft: draft}} = socket) when map_size(draft) > 0,
+    do: play_sound(socket, :remove)
+
+  defp clear_draft_sound(socket), do: socket
+
+  defp play_sound(socket, effect), do: push_event(socket, "board-sound", %{effect: effect})
 
   defp apply_snapshot(%{assigns: %{game: previous}} = socket, game)
        when game.version > previous.version do
@@ -502,9 +529,27 @@ defmodule LexicafeWeb.GameLive do
       turn_notice?: turn_notice?
     )
     |> clear_activity()
+    |> play_move_sound(previous, turn_notice?)
   end
 
   defp apply_snapshot(socket, _game), do: socket
+
+  defp play_move_sound(socket, _previous, true), do: play_sound(socket, :turn)
+
+  defp play_move_sound(%{assigns: %{game: game, token: token}} = socket, previous, false) do
+    with "playing" <- previous.status,
+         nil <- game.result,
+         %{"by" => ^token} = move <- game.last do
+      case move do
+        %{"positions" => [_ | _]} -> play_sound(socket, :word)
+        %{"words" => ["PASÓ"]} -> play_sound(socket, :pass)
+        %{"words" => ["CAMBIÓ " <> _]} -> play_sound(socket, :exchange)
+        _ -> socket
+      end
+    else
+      _ -> socket
+    end
+  end
 
   defp show_activity(%{assigns: %{game: %{mode: "duo", version: version}}} = socket, kind) do
     activity = {version, kind}
