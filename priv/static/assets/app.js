@@ -272,6 +272,22 @@
         }
       }
     },
+    GameResultDialog: {
+      mounted() {
+        this.listeners = new AbortController();
+        const options = {signal: this.listeners.signal};
+        const trigger = document.getElementById('game-result-open');
+        trigger.addEventListener('click', () => this.el.showModal(), options);
+        this.el.querySelector('#game-result-close').addEventListener('click', () => this.el.close(), options);
+        this.el.addEventListener('close', () => trigger.focus(), options);
+        this.el.showModal();
+      },
+
+      destroyed() {
+        this.listeners.abort();
+        this.el.close();
+      }
+    },
     SurrenderDialog: {
       mounted() {
         this.onCancel = (event) => {
@@ -286,9 +302,9 @@
         this.el.removeEventListener('cancel', this.onCancel);
         this.el.close();
         requestAnimationFrame(() => {
-          if (!document.getElementById('surrender-dialog')) {
+          if (!document.querySelector('#surrender-dialog, #game-result-dialog[open]')) {
             const target = document.getElementById('surrender-action')
-              || document.getElementById('game-result');
+              || document.getElementById('game-result-open');
             target?.focus();
           }
         });

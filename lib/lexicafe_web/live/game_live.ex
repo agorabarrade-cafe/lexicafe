@@ -122,11 +122,13 @@ defmodule LexicafeWeb.GameLive do
         <div :if={@game.status == "waiting"} class="banner waiting" role="status">
           Esperando al segundo jugador. Comparte el código <strong>{@code}</strong>.
         </div>
-        <div role="status" aria-atomic="true">
-          <div :if={@game.status == "finished"} id="game-result" class="banner finished" tabindex="-1">
-            {result_label(@game)}
-          </div>
-        </div>
+        <section :if={@game.status == "finished"} class="game-finish-summary" aria-label="Resultado de la partida">
+          <p id="game-result" class="banner finished" role="status">{result_label(@game)}</p>
+          <button type="button" id="game-result-open" class="pixel-button secondary" aria-haspopup="dialog" aria-controls="game-result-dialog">
+            Ver resultados
+          </button>
+          <.game_result_dialog game={@game} />
+        </section>
         <div class="invite-row board-tools">
           <button type="button" id="board-sound" class="board-sound" phx-hook="BoardSound" phx-update="ignore" aria-label="Sonido del tablero" aria-pressed="false">
             <span class="board-sound-icon" aria-hidden="true"></span>
@@ -665,6 +667,92 @@ defmodule LexicafeWeb.GameLive do
   defp cell_label(letter, pos, provisional),
     do: "Casilla #{pos + 1}: #{letter}#{if provisional, do: " (sin confirmar)", else: ""}"
 
+  defp game_result_dialog(assigns) do
+    assigns =
+      assign(assigns,
+        standings: result_standings(assigns.game),
+        tiles: Enum.count(assigns.game.board, &(not is_nil(&1)))
+      )
+
+    ~H"""
+    <dialog
+      id="game-result-dialog"
+      class="game-result-dialog"
+      phx-hook="GameResultDialog"
+      phx-update="ignore"
+      aria-labelledby="game-result-title"
+      aria-describedby="game-result-detail"
+    >
+      <div class="game-result-header">
+        <span class="game-result-trophy" aria-hidden="true"></span>
+        <h2 id="game-result-title">Fin de la partida</h2>
+        <p id="game-result-detail">{result_label(@game)}</p>
+      </div>
+      <ol id="game-result-standings" class="game-result-standings">
+        <%= for {player, outcome} <- @standings do %>
+          <li id={"game-result-seat-#{player.seat}"} data-outcome={outcome} class="game-result-player">
+            <div>
+              <span class="game-result-caption">{outcome_label(outcome)}</span>
+              <strong>{player.name}</strong>
+              <span :if={player.me} class="game-result-you">Tú</span>
+            </div>
+            <span class="game-result-score">
+              <strong>{player.score}</strong>
+              <span>puntos</span>
+            </span>
+          </li>
+        <% end %>
+      </ol>
+      <dl class="game-result-stats">
+        <div>
+          <dt>{highlight_label(@game.highlight)}</dt>
+          <%= if @game.highlight do %>
+            <dd id="game-result-highlight">
+              <strong>{@game.highlight.label}</strong>
+              <span>+{@game.highlight.points} puntos</span>
+            </dd>
+          <% else %>
+            <dd id="game-result-highlight">{if(@tiles == 0, do: "Sin palabras jugadas", else: "Sin registro disponible")}</dd>
+          <% end %>
+        </div>
+        <div>
+          <dt>Fichas en el tablero</dt>
+          <dd id="game-result-tiles"><strong>{@tiles}</strong></dd>
+        </div>
+      </dl>
+      <footer class="game-result-actions">
+        <button type="button" id="game-result-close" class="pixel-button secondary" autofocus>
+          Volver al tablero
+        </button>
+        <a href="/" class="pixel-button primary">Ir al inicio</a>
+      </footer>
+    </dialog>
+    """
+  end
+
+  defp result_standings(%{players: [player]}), do: [{player, :score}]
+
+  defp result_standings(%{result: %{"winner_seat" => seat}, players: players})
+       when is_integer(seat) do
+    {winning, losing} = Enum.split_with(players, &(&1.seat == seat))
+    Enum.map(winning, &{&1, :winner}) ++ Enum.map(losing, &{&1, :loser})
+  end
+
+  defp result_standings(%{players: players}) do
+    case Enum.sort_by(players, & &1.score, :desc) do
+      [first, second] when first.score == second.score -> [{first, :tie}, {second, :tie}]
+      [first, second] -> [{first, :winner}, {second, :loser}]
+    end
+  end
+
+  defp outcome_label(:winner), do: "Ganador"
+  defp outcome_label(:loser), do: "Perdedor"
+  defp outcome_label(:tie), do: "Empate"
+  defp outcome_label(:score), do: "Puntuación final"
+
+  defp highlight_label(%{kind: :move}), do: "Mejor jugada registrada"
+  defp highlight_label(_highlight), do: "Palabra con más puntos"
+
   defp surrender_consequence(%{status: "waiting"}),
     do: "La sala se cerrará y el enlace dejará de admitir jugadores."
 
@@ -680,7 +768,7 @@ defmodule LexicafeWeb.GameLive do
     "#{surrendering} se rindió. Gana #{winning}."
   end
 
-  defp result_label(%{result: %{"reason" => "surrender"}, mode: "solo", players: [player]}) do
+  defp result_label(%{mode: "solo", players: [player]}) do
     points = if player.score == 1, do: "punto", else: "puntos"
     "Práctica terminada con #{player.score} #{points}."
   end
@@ -691,12 +779,9 @@ defmodule LexicafeWeb.GameLive do
   defp result_label(game), do: "PARTIDA TERMINADA · #{winner_label(game)}"
 
   defp winner_label(game) do
-    sorted = Enum.sort_by(game.players, & &1.score, :desc)
-
-    case sorted do
-      [first, second] when first.score == second.score -> "EMPATE"
-      [first | _] -> "GANA #{String.upcase(first.name)}"
-      [] -> "FIN"
+    case result_standings(game) do
+      [{player, :winner} | _] -> "GANA #{String.upcase(player.name)}"
+      _ -> "EMPATE"
     end
   end
 end

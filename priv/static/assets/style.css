@@ -520,3 +520,104 @@ h1,h2,p{margin-top:0}.footnote{font-size:10px;color:#a98f77;text-align:center;li
 .board-sound[aria-pressed="true"] .board-sound-icon::after {
   clip-path: polygon(67% 0, 78% 0, 78% 12.5%, 89% 12.5%, 89% 25%, 100% 25%, 100% 75%, 89% 75%, 89% 87.5%, 78% 87.5%, 78% 100%, 67% 100%, 67% 75%, 78% 75%, 78% 62.5%, 89% 62.5%, 89% 37.5%, 78% 37.5%, 78% 25%, 67% 25%);
 }
+
+.game-finish-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 6px 8px 8px;
+  border: 1px solid #81664d;
+  background: var(--panel);
+}
+
+.game-finish-summary .banner {
+  font-size: clamp(14px, 3.6vw, 16px);
+  line-height: 1.4;
+  flex: 1;
+  min-width: min(100%, 14rem);
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: #f4d6a5;
+}
+
+.game-result-dialog {
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  padding: clamp(14px, 4vw, 24px);
+  border: 3px solid #be905e;
+  background: var(--panel);
+  color: var(--cream);
+  box-shadow: inset 0 0 0 3px #241710, 6px 6px #130e0a;
+}
+
+.game-result-dialog::backdrop { background: rgb(17 12 9 / 78%); }
+
+.game-result-header { text-align: center; }
+
+.game-result-header h2 {
+  margin: 7px 0 4px;
+  color: var(--honey);
+  font-size: clamp(21px, 6vw, 30px);
+  line-height: 1.15;
+  text-transform: uppercase;
+  text-shadow: 2px 2px #150e0b;
+}
+
+.game-result-header p { margin-bottom: 14px; color: var(--muted); font-size: 12px; }
+
+.game-result-trophy {
+  display: inline-block;
+  width: 36px;
+  height: 30px;
+  background: var(--honey);
+  clip-path: polygon(0 12%, 16% 12%, 16% 0, 84% 0, 84% 12%, 100% 12%, 100% 50%, 84% 50%, 84% 62%, 68% 62%, 68% 75%, 56% 75%, 56% 88%, 79% 88%, 79% 100%, 21% 100%, 21% 88%, 44% 88%, 44% 75%, 32% 75%, 32% 62%, 16% 62%, 16% 50%, 0 50%);
+}
+
+.game-result-standings { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+
+.game-result-player {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 2px solid #786354;
+  background: #30251f;
+}
+
+.game-result-player[data-outcome="winner"] { border-color: #cf9c63; background: #4e3623; }
+.game-result-player[data-outcome="loser"] { border-color: #797c89; background: #33313a; }
+
+.game-result-caption,
+.game-result-stats dt {
+  display: block;
+  color: var(--honey);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.game-result-player[data-outcome="loser"] .game-result-caption { color: #d4cfdc; }
+.game-result-you { color: var(--muted); font-size: 11px; }
+.game-result-score { text-align: right; font-size: 10px; text-transform: uppercase; }
+.game-result-score strong { display: block; color: var(--cream); font-size: 24px; line-height: 1.1; }
+
+.game-result-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+
+.game-result-stats > div { padding: 8px; border: 1px solid #81664d; background: #281e18; }
+.game-result-stats dd { margin: 4px 0 0; font-size: 12px; overflow-wrap: anywhere; }
+.game-result-stats dd strong { display: block; font-size: 17px; }
+.game-result-stats dd span { display: block; color: var(--muted); }
+.game-result-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.game-result-actions > * { flex: 1 1 auto; }
+.game-result-actions a:hover { text-decoration: none; }

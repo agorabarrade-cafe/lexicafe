@@ -63,6 +63,10 @@ defmodule LexicafeWeb.GameLiveSurrenderTest do
 
     for view <- [owner, rival, join(code, "owner")] do
       assert has_element?(view, "#game-result", "Jugador 1 se rindió. Gana Jugador 2.")
+      assert has_element?(view, "#game-result-seat-1[data-outcome='winner']", "Jugador 2")
+      assert has_element?(view, "#game-result-seat-0[data-outcome='loser']", "Jugador 1")
+      assert has_element?(view, "#game-result-highlight", "CAFE")
+      assert has_element?(view, "#game-result-tiles", "4")
       assert has_element?(view, "#last-move", "CAFE")
       refute has_element?(view, "#turn-notice .turn-notice")
       refute has_element?(view, "#surrender-action")
@@ -97,6 +101,24 @@ defmodule LexicafeWeb.GameLiveSurrenderTest do
     assert has_element?(owner, "#game-result", "El anfitrión cerró la sala.")
     assert has_element?(join(code, "owner"), "#game-result", "El anfitrión cerró la sala.")
     assert has_element?(join(code, "guest"), ".not-found", "La partida ya terminó.")
+  end
+
+  test "cuatro pases muestran un empate y el resumen sin palabras" do
+    code = room("duo")
+    owner = join(code, "owner")
+    rival = join(code, "guest")
+
+    for _round <- 1..2 do
+      render_click(element(owner, ".pass-action"))
+      render_click(element(rival, ".pass-action"))
+    end
+
+    for view <- [owner, rival] do
+      assert has_element?(view, "#game-result-dialog[aria-labelledby='game-result-title']")
+      assert has_element?(view, "#game-result-seat-0[data-outcome='tie']")
+      assert has_element?(view, "#game-result-seat-1[data-outcome='tie']")
+      assert has_element?(view, "#game-result-highlight", "Sin palabras jugadas")
+    end
   end
 
   defp room(mode) do
