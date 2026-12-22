@@ -89,6 +89,9 @@ defmodule LexicafeWeb.GameLiveFeedbackTest do
 
     assert owner.assigns.game.status == "finished"
     assert rival.assigns.game.status == "finished"
+    assert %{kind: :word, label: "PAN", points: points} = owner.assigns.game.highlight
+    assert points * 2 == owner.assigns.game.last["points"]
+    assert rival.assigns.game.highlight == owner.assigns.game.highlight
     assert_feedback(owner, @cross, false)
     assert_feedback(rival, @cross, false)
   end

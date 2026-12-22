@@ -20,6 +20,7 @@ defmodule Lexicafe.Game.Engine do
       "passes" => 0,
       "version" => 0,
       "last" => nil,
+      "best_word" => nil,
       "history" => []
     }
   end
@@ -91,6 +92,11 @@ defmodule Lexicafe.Game.Engine do
         |> Map.put("bag", bag)
         |> Map.put("players", players)
         |> Map.put("last", last)
+        |> Map.update(
+          "best_word",
+          word_record(result.best_word),
+          &best_word(&1, result.best_word)
+        )
         |> Map.put("passes", 0)
         |> Map.put("turn", next_turn(state))
         |> Map.put("status", if(finished, do: "finished", else: "playing"))
@@ -224,9 +230,32 @@ defmodule Lexicafe.Game.Engine do
       active_seat: state["turn"],
       last: public_last(state),
       result: state["result"],
+      highlight: if(state["status"] == "finished", do: highlight(state)),
       bag_count: length(state["bag"]),
       version: state["version"]
     }
+  end
+
+  defp word_record(best), do: %{"word" => best.word, "points" => best.points}
+
+  defp best_word(%{"points" => points} = previous, %{points: next}) when points >= next,
+    do: previous
+
+  defp best_word(_previous, next), do: word_record(next)
+
+  defp highlight(%{"best_word" => %{"word" => word, "points" => points}}) do
+    %{kind: :word, label: word, points: points}
+  end
+
+  defp highlight(state) do
+    moves = (state["history"] || []) ++ [state["last"]]
+
+    case moves
+         |> Enum.filter(&(&1["points"] && &1["points"] > 0))
+         |> Enum.max_by(& &1["points"], fn -> nil end) do
+      nil -> nil
+      move -> %{kind: :move, label: Enum.join(move["words"], " · "), points: move["points"]}
+    end
   end
 
   defp public_last(%{"result" => %{"reason" => "surrender"}} = state) do

@@ -96,14 +96,26 @@ defmodule Lexicafe.Game.Rules do
          :ok <- valid_words(words, after_board) do
       placed = MapSet.new(positions)
 
-      points =
-        Enum.reduce(words, 0, fn word, acc ->
-          acc + score_word(word, after_board, placed)
-        end) + if(length(positions) == 7, do: 35, else: 0)
+      scored_words =
+        Enum.map(words, fn word ->
+          %{word: word_text(word, after_board), points: score_word(word, after_board, placed)}
+        end)
 
-      labels = Enum.map(words, fn word -> word_text(word, after_board) end)
+      points =
+        Enum.sum_by(scored_words, & &1.points) + if(length(positions) == 7, do: 35, else: 0)
+
+      labels = Enum.map(scored_words, & &1.word)
       word_positions = words |> List.flatten() |> Enum.uniq()
-      {:ok, %{board: after_board, words: labels, positions: word_positions, score: points}}
+      best_word = Enum.max_by(scored_words, & &1.points)
+
+      {:ok,
+       %{
+         board: after_board,
+         words: labels,
+         positions: word_positions,
+         score: points,
+         best_word: best_word
+       }}
     end
   end
 
