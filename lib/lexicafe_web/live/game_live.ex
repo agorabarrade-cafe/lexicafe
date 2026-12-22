@@ -119,7 +119,7 @@ defmodule LexicafeWeb.GameLive do
           <div :if={@game.mode == "solo"} class="solo-note">OBJETIVO: crea todas las palabras que puedas.</div>
         </section>
 
-        <div :if={@game.status == "waiting"} class="banner waiting" role="status">
+        <div :if={@game.status == "waiting"} class="banner waiting player-waiting" role="status">
           Esperando al segundo jugador. Comparte el código <strong>{@code}</strong>.
         </div>
         <section :if={@game.status == "finished"} class="game-finish-summary" aria-label="Resultado de la partida">

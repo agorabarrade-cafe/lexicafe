@@ -533,6 +533,27 @@ h1,h2,p{margin-top:0}.footnote{font-size:10px;color:#a98f77;text-align:center;li
   background: var(--panel);
 }
 
+.player-waiting {
+  font-size: clamp(13px, 3.4vw, 15px);
+  line-height: 1.4;
+  animation: player-waiting-pulse 3s ease-in-out infinite;
+}
+
+@keyframes player-waiting-pulse {
+  0%, 100% {
+    background-color: #46331e;
+    border-color: #a2813f;
+  }
+  50% {
+    background-color: #8a561f;
+    border-color: #efba66;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .player-waiting { animation: none; }
+}
+
 .game-finish-summary .banner {
   font-size: clamp(14px, 3.6vw, 16px);
   line-height: 1.4;
